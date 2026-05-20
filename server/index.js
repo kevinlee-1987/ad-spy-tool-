@@ -16,20 +16,25 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
-// 允许:同源(无 Origin)/ localhost / LAN / CLIENT_ORIGIN / PUBLIC_ORIGIN(逗号分隔多域名)
-// 生产部署同源服务时(Express 同时服务 dist),浏览器请求是同源的,CORS 实际不会触发;此白名单是防御性的。
+// 受信任反代:让 Express 正确读出真实 client IP(X-Forwarded-For),供限流用 + req.hostname 用 X-Forwarded-Host
+app.set('trust proxy', 'loopback');
+
+// 允许:同源(无 Origin)/ Origin 主机名 == 请求 Host(反代后的同源)/ localhost / LAN / CLIENT_ORIGIN / PUBLIC_ORIGIN
+// 同源场景包括:浏览器载入带 crossorigin 的 module 脚本(会带 Origin 头),反代过来后 origin.hostname == req.hostname。
 const PUBLIC_ORIGINS = (process.env.PUBLIC_ORIGIN || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 
-function isAllowedOrigin(origin) {
+function isAllowedOrigin(origin, req) {
   if (!origin) return true; // 同源 / curl / server-to-server
   if (origin === CLIENT_ORIGIN) return true;
   if (PUBLIC_ORIGINS.includes(origin)) return true;
   try {
     const u = new URL(origin);
     const h = u.hostname;
+    // 自动放行:Origin 跟当前请求 Host 同名 = 同源(反代场景常见)
+    if (req && h === req.hostname) return true;
     if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
     // LAN(开发态团队访问)
     if (/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(h) && u.port === '5173') return true;
@@ -39,17 +44,15 @@ function isAllowedOrigin(origin) {
   }
 }
 
-app.use(
+// cors 中间件的"按请求动态配置"形式,以拿到 req
+app.use((req, res, next) => {
   cors({
     origin: (origin, cb) => {
-      if (isAllowedOrigin(origin)) cb(null, true);
+      if (isAllowedOrigin(origin, req)) cb(null, true);
       else cb(new Error(`CORS blocked: ${origin}`));
     },
-  }),
-);
-
-// 受信任反代:让 Express 正确读出真实 client IP(X-Forwarded-For),供限流用
-app.set('trust proxy', 'loopback');
+  })(req, res, next);
+});
 app.use(express.json());
 app.use(morgan('dev'));
 
