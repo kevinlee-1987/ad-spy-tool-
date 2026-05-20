@@ -1,0 +1,156 @@
+{
+  "app": {
+    "title": "Ad Spy Tool",
+    "subtitle": "Ad Intelligence"
+  },
+  "nav": {
+    "section": "Workspace",
+    "search": "Search",
+    "advertiser": "Advertiser",
+    "dashboard": "Analytics",
+    "favorites": "Favorites",
+    "settings": "Settings",
+    "dataSource": "Source",
+    "lang": "Lang"
+  },
+  "common": {
+    "loading": "Loading...",
+    "loadMore": "Load more",
+    "export": "Export CSV",
+    "save": "Save",
+    "clear": "Clear",
+    "remove": "Remove",
+    "back": "Back",
+    "search": "Search",
+    "saved": "✓ Saved"
+  },
+  "search": {
+    "placeholder": "Search keywords, e.g. cooler bag, yoga mat, dog carrier...",
+    "button": "Search",
+    "noTokenWarn": "Current data source",
+    "gotoSettings": "Go to Settings",
+    "noTokenSuffix": " has no API key configured.",
+    "totalResults": "Found",
+    "totalResultsSuffix": "results",
+    "keywordLabel": "keyword \"",
+    "keywordSuffix": "\"",
+    "pageSubtitle": "Search ads currently running on Meta — analyze competitor creatives and strategy",
+    "noResults": "No ads match your criteria. Try different keywords or countries.",
+    "startHint": "Enter a keyword to search ads currently running on Meta",
+    "tryExamples": "Try these popular keywords:"
+  },
+  "filter": {
+    "panelTitle": "Filters",
+    "adStatus": "Ad Status",
+    "statusActive": "Active",
+    "statusAll": "All (incl. stopped)",
+    "statusInactive": "Stopped",
+    "country": "Target Country",
+    "countryMulti": "(multi-select; SearchApi.io uses only the first)",
+    "platform": "Platform",
+    "platformHint": "None selected = all platforms",
+    "mediaType": "Media Type",
+    "mediaTypeAll": "All",
+    "mediaTypeImage": "Image",
+    "mediaTypeVideo": "Video",
+    "landingType": "Landing Type",
+    "localFilter": "(local filter)",
+    "landingAll": "All",
+    "landingIndependent": "Independent / Shopify",
+    "landingAmazon": "Amazon",
+    "landingMarketplace": "Other marketplace"
+  },
+  "view": {
+    "list": "All ads (list)",
+    "grouped": "Group by advertiser",
+    "modeGroup": "── View mode ──",
+    "advertiserGroup": "── Single advertiser ──",
+    "selectorTitle": "Pick a view mode or drill into one advertiser",
+    "backToAll": "Back to all"
+  },
+  "group": {
+    "adsCount": "ads",
+    "advertisersCount": "advertisers"
+  },
+  "adCard": {
+    "unknownAdvertiser": "(Unknown advertiser)",
+    "deliveredOn": "Started",
+    "daysSuffix": "d",
+    "evergreen": "🌱 Evergreen",
+    "viewFull": "View →",
+    "favorite": "Favorite",
+    "unfavorite": "Unfavorite",
+    "viewAdvertiser": "See all ads from this advertiser",
+    "imageUnavailable": "Image blocked (Meta hotlink protection)",
+    "videoAd": "Video ad · click to play",
+    "dynamicAd": "Dynamic Product Ad · click to view",
+    "dynamicAdHint": "DPA: template ad, Meta fills in per-user/product creative at render time — Ad Library cannot capture specific creatives"
+  },
+  "advertiser": {
+    "title": "Advertiser Monitor",
+    "subtitle": "View all active ads from a specific advertiser",
+    "pageIdLabel": "Facebook Page ID",
+    "pageIdPlaceholder": "Paste the Page ID (numeric)",
+    "load": "Load advertiser ads",
+    "totalAds": "Total",
+    "totalAdsSuffix": "ads",
+    "facebookPage": "Facebook Page",
+    "fromCardHint": "Tip: click any advertiser name on a search-result card to come here directly.",
+    "noPageId": "Enter a Page ID to load."
+  },
+  "dashboard": {
+    "title": "Analytics",
+    "subtitle": "Visualize search results by current keyword + filters",
+    "totalAds": "Total Ads",
+    "totalAdvertisers": "Advertisers",
+    "evergreenAds": "Evergreen (≥90d)",
+    "evergreenAdsHint": "Long-running ads, usually winners",
+    "platformDist": "Platform Distribution",
+    "deliveryDuration": "Delivery Duration",
+    "topAdvertisers": "Top Advertisers (by ad count)",
+    "noData": "Run a search to see analytics.",
+    "duration": {
+      "under7": "≤7d",
+      "7to30": "8-30d",
+      "30to90": "31-90d",
+      "over90": "90d+ 🌱"
+    },
+    "platformLabel": {
+      "facebookOnly": "Facebook only",
+      "instagramOnly": "Instagram only",
+      "both": "FB + IG",
+      "other": "Other"
+    }
+  },
+  "favorites": {
+    "title": "My Favorites",
+    "subtitle": "Stored in browser localStorage; will be lost if you clear browser data",
+    "empty": "No favorites yet. Click ☆ on any ad card to save it.",
+    "removeAll": "Clear all favorites",
+    "removeAllConfirm": "Clear all favorites? This cannot be undone.",
+    "totalFavorites": "Saved"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "All tokens / keys are stored only in your browser localStorage, never sent to any server.",
+    "language": "Language",
+    "dataSource": "Default Data Source",
+    "sourceTokenOk": "Configured",
+    "sourceTokenMissing": "Missing key",
+    "sourceSearchApiDesc": "Recommended · Paid 3rd-party API. Covers US/EU/UK commercial ads with image, CTA, landing URL",
+    "sourceMetaDesc": "Meta official free API. EU/UK only for commercial ads; US has political ads only",
+    "tokenLabel": "Meta Ad Library Token",
+    "tokenPlaceholder": "Paste token from Graph API Explorer",
+    "metaTokenHint": "Only needed when data source is Meta. For EU/UK markets.",
+    "searchApiKeyPlaceholder": "Paste your SearchApi.io API Key",
+    "searchApiGetKey": "Get a SearchApi.io key",
+    "howToTitle": "How to get API keys",
+    "howTo1Pre": "(Meta) Register a ",
+    "howTo1Link": "Meta Developer account",
+    "howTo2": "(Meta) Create an App (Business or Other type)",
+    "howTo3Pre": "(Meta) Open ",
+    "howTo3Link": "Graph API Explorer",
+    "howTo3Post": " and generate an Access Token",
+    "howTo4": "(SearchApi.io) Sign up at searchapi.io for an API key — Developer plan $40/mo = 10k searches"
+  }
+}

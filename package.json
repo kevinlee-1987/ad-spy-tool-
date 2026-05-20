@@ -1,0 +1,23 @@
+{
+  "name": "ad-spy-tool",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Meta Ad Library spy tool — Elandmake Team",
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "node server/index.js",
+    "prod": "npm run build && npm start",
+    "pm2:start": "npm run build && pm2 start ecosystem.config.cjs && pm2 save",
+    "pm2:reload": "npm run build && pm2 reload ecosystem.config.cjs",
+    "pm2:stop": "pm2 stop ad-spy-tool",
+    "pm2:logs": "pm2 logs ad-spy-tool",
+    "pm2:status": "pm2 status"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

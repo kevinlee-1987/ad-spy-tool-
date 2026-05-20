@@ -1,0 +1,40 @@
+# 跨平台行尾规范化:仓库里全部存 LF,checkout 时按平台自适应
+# 这是 GitHub 推荐的稳妥设置
+* text=auto eol=lf
+
+# 永远 LF(Linux 上要直接执行的)
+*.sh        text eol=lf
+*.bash      text eol=lf
+
+# 文本类显式 LF
+*.js        text eol=lf
+*.cjs       text eol=lf
+*.mjs       text eol=lf
+*.ts        text eol=lf
+*.tsx       text eol=lf
+*.jsx       text eol=lf
+*.json      text eol=lf
+*.css       text eol=lf
+*.html      text eol=lf
+*.md        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.conf      text eol=lf
+.env*       text eol=lf
+.gitignore  text eol=lf
+.gitattributes text eol=lf
+Dockerfile  text eol=lf
+
+# 二进制(不做转换)
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.webp      binary
+*.ico       binary
+*.woff      binary
+*.woff2     binary
+*.ttf       binary
+*.eot       binary
+*.pdf       binary
+*.zip       binary

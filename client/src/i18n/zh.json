@@ -1,0 +1,156 @@
+{
+  "app": {
+    "title": "Ad Spy Tool",
+    "subtitle": "广告情报工具"
+  },
+  "nav": {
+    "section": "工作区",
+    "search": "关键词搜索",
+    "advertiser": "广告主监控",
+    "dashboard": "数据统计",
+    "favorites": "收藏",
+    "settings": "设置",
+    "dataSource": "数据源",
+    "lang": "语言"
+  },
+  "common": {
+    "loading": "加载中...",
+    "loadMore": "加载更多",
+    "export": "导出 CSV",
+    "save": "保存",
+    "clear": "清除",
+    "remove": "移除",
+    "back": "返回",
+    "search": "搜索",
+    "saved": "✓ 已保存"
+  },
+  "search": {
+    "placeholder": "搜索关键词，如 cooler bag、yoga mat、dog carrier...",
+    "button": "搜索",
+    "noTokenWarn": "当前数据源",
+    "gotoSettings": "前往设置",
+    "noTokenSuffix": " 还没有配置 API Key。",
+    "totalResults": "共",
+    "totalResultsSuffix": "条结果",
+    "keywordLabel": "关键词「",
+    "keywordSuffix": "」",
+    "pageSubtitle": "搜索 Meta 平台正在投放的广告，分析竞品创意与策略",
+    "noResults": "没有找到符合条件的广告，试试调整关键词或国家。",
+    "startHint": "输入关键词开始搜索 Meta 正在投放的广告",
+    "tryExamples": "试试这些热门关键词:"
+  },
+  "filter": {
+    "panelTitle": "筛选条件",
+    "adStatus": "广告状态",
+    "statusActive": "活跃中",
+    "statusAll": "全部（含已停投）",
+    "statusInactive": "已停投",
+    "country": "目标国家",
+    "countryMulti": "（可多选；SearchApi.io 数据源仅取第一个）",
+    "platform": "投放平台",
+    "platformHint": "不选 = 全部平台",
+    "mediaType": "媒体类型",
+    "mediaTypeAll": "全部",
+    "mediaTypeImage": "图片",
+    "mediaTypeVideo": "视频",
+    "landingType": "落地页类型",
+    "localFilter": "（本地过滤）",
+    "landingAll": "全部",
+    "landingIndependent": "独立站 / Shopify",
+    "landingAmazon": "Amazon",
+    "landingMarketplace": "其他 marketplace"
+  },
+  "view": {
+    "list": "全部广告 (列表)",
+    "grouped": "按广告主分组",
+    "modeGroup": "── 视图模式 ──",
+    "advertiserGroup": "── 单个广告主 ──",
+    "selectorTitle": "选择视图模式或钻进单个广告主",
+    "backToAll": "返回全部"
+  },
+  "group": {
+    "adsCount": "条广告",
+    "advertisersCount": "个广告主"
+  },
+  "adCard": {
+    "unknownAdvertiser": "(未知广告主)",
+    "deliveredOn": "投放",
+    "daysSuffix": "天",
+    "evergreen": "🌱 常青",
+    "viewFull": "查看 →",
+    "favorite": "收藏",
+    "unfavorite": "取消收藏",
+    "viewAdvertiser": "查看该广告主全部广告",
+    "imageUnavailable": "图片不可用（Meta 防盗链）",
+    "videoAd": "视频广告 · 点击播放",
+    "dynamicAd": "动态商品广告 · 点击看完整",
+    "dynamicAdHint": "DPA: 模板广告，Meta 按用户/商品动态填充图文，Ad Library 截不到具体素材"
+  },
+  "advertiser": {
+    "title": "广告主监控",
+    "subtitle": "查看指定广告主当前所有在投广告",
+    "pageIdLabel": "Facebook 主页 ID",
+    "pageIdPlaceholder": "粘贴 Page ID（数字串）",
+    "load": "加载该广告主广告",
+    "totalAds": "共",
+    "totalAdsSuffix": "条广告",
+    "facebookPage": "Facebook 主页",
+    "fromCardHint": "提示：从搜索结果点击任一广告卡片的「广告主名称」可直接进入。",
+    "noPageId": "请输入 Page ID 后加载。"
+  },
+  "dashboard": {
+    "title": "数据统计",
+    "subtitle": "对搜索结果做可视化分析（基于当前关键词 + 筛选条件）",
+    "totalAds": "总广告数",
+    "totalAdvertisers": "广告主数",
+    "evergreenAds": "常青广告（≥90天）",
+    "evergreenAdsHint": "长期稳定投放，通常代表跑量好的素材",
+    "platformDist": "平台分布",
+    "deliveryDuration": "投放时长分布",
+    "topAdvertisers": "TOP 广告主（按广告数）",
+    "noData": "搜索后查看统计。",
+    "duration": {
+      "under7": "≤7天",
+      "7to30": "8-30天",
+      "30to90": "31-90天",
+      "over90": "90天+ 🌱"
+    },
+    "platformLabel": {
+      "facebookOnly": "仅 Facebook",
+      "instagramOnly": "仅 Instagram",
+      "both": "FB + IG",
+      "other": "其他"
+    }
+  },
+  "favorites": {
+    "title": "我的收藏",
+    "subtitle": "存于浏览器 localStorage，清除浏览器数据会丢失",
+    "empty": "暂无收藏。在搜索结果或广告主页点击 ☆ 收藏感兴趣的广告。",
+    "removeAll": "清空全部收藏",
+    "removeAllConfirm": "确定清空所有收藏？此操作不可撤销。",
+    "totalFavorites": "已收藏"
+  },
+  "settings": {
+    "title": "设置",
+    "subtitle": "所有 Token / Key 仅保存在你的浏览器 localStorage，不会上传到任何服务器。",
+    "language": "界面语言",
+    "dataSource": "默认数据源",
+    "sourceTokenOk": "已配置",
+    "sourceTokenMissing": "未配置",
+    "sourceSearchApiDesc": "推荐 · 第三方付费 API，US/EU/UK 商业广告全覆盖，含图片、CTA、落地页等富数据",
+    "sourceMetaDesc": "Meta 官方免费 API，仅 EU/UK 商业广告完整；US 只有政治类广告",
+    "tokenLabel": "Meta Ad Library Token",
+    "tokenPlaceholder": "粘贴从 Graph API Explorer 生成的 Token",
+    "metaTokenHint": "仅当数据源选 Meta 时需要。EU/UK 市场使用。",
+    "searchApiKeyPlaceholder": "粘贴 SearchApi.io 的 API Key",
+    "searchApiGetKey": "去 SearchApi.io 申请",
+    "howToTitle": "如何获取 Token？",
+    "howTo1Pre": "（Meta）注册 ",
+    "howTo1Link": "Meta 开发者账号",
+    "howTo2": "（Meta）创建应用（Business 或 Other 类型均可）",
+    "howTo3Pre": "（Meta）打开 ",
+    "howTo3Link": "Graph API Explorer",
+    "howTo3Post": "，生成 Access Token",
+    "howTo4": "（SearchApi.io）注册账号即拿 Key，Developer 档 $40/月 = 1 万次搜索"
+  }
+}

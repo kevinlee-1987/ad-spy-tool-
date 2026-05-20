@@ -1,0 +1,81 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import morgan from 'morgan';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import proxyRouter from './routes/proxy.js';
+import searchapiRouter from './routes/searchapi.js';
+import imageProxyRouter from './routes/imageProxy.js';
+import { errorHandler } from './middleware/errorHandler.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+
+// 允许:同源(无 Origin)/ localhost / LAN / CLIENT_ORIGIN / PUBLIC_ORIGIN(逗号分隔多域名)
+// 生产部署同源服务时(Express 同时服务 dist),浏览器请求是同源的,CORS 实际不会触发;此白名单是防御性的。
+const PUBLIC_ORIGINS = (process.env.PUBLIC_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // 同源 / curl / server-to-server
+  if (origin === CLIENT_ORIGIN) return true;
+  if (PUBLIC_ORIGINS.includes(origin)) return true;
+  try {
+    const u = new URL(origin);
+    const h = u.hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
+    // LAN(开发态团队访问)
+    if (/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(h) && u.port === '5173') return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (isAllowedOrigin(origin)) cb(null, true);
+      else cb(new Error(`CORS blocked: ${origin}`));
+    },
+  }),
+);
+
+// 受信任反代:让 Express 正确读出真实 client IP(X-Forwarded-For),供限流用
+app.set('trust proxy', 'loopback');
+app.use(express.json());
+app.use(morgan('dev'));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime(), timestamp: Date.now() });
+});
+
+app.use('/api', proxyRouter);
+app.use('/api/searchapi', searchapiRouter);
+app.use('/api/img', imageProxyRouter);
+
+// 生产模式:Express 同时服务 client/dist/ 静态文件 + SPA fallback
+// (开发用 Vite dev 时,client/dist/ 不存在,这块自动 noop)
+const STATIC_DIR = process.env.STATIC_DIR || path.resolve(__dirname, '../client/dist');
+if (existsSync(STATIC_DIR)) {
+  console.log(`[ad-spy-tool] serving static from ${STATIC_DIR}`);
+  app.use(express.static(STATIC_DIR, { maxAge: '1h', index: 'index.html' }));
+  // SPA fallback:非 /api/* 的请求一律返回 index.html,让 React Router 接管
+  app.get(/^(?!\/api\/).*/, (_req, res) => {
+    res.sendFile(path.join(STATIC_DIR, 'index.html'));
+  });
+}
+
+app.use(errorHandler);
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`[ad-spy-tool] listening on 0.0.0.0:${PORT}`);
+  console.log(`[ad-spy-tool] CORS allow: localhost + LAN (192.168/10/172.16-31).x.x:5173`);
+});
