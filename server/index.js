@@ -8,6 +8,13 @@ import { fileURLToPath } from 'node:url';
 import proxyRouter from './routes/proxy.js';
 import searchapiRouter from './routes/searchapi.js';
 import imageProxyRouter from './routes/imageProxy.js';
+import tasksRouter from './routes/tasks.js';
+import libraryRouter from './routes/library.js';
+import llmRouter from './routes/llm.js';
+import landingsRouter from './routes/landings.js';
+import './db.js';
+import { startScheduler } from './workers/snapshotter.js';
+import authRouter, { sessionMiddleware, loadUser, requireAuth } from './auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -51,18 +58,28 @@ app.use((req, res, next) => {
       if (isAllowedOrigin(origin, req)) cb(null, true);
       else cb(new Error(`CORS blocked: ${origin}`));
     },
+    credentials: true,
   })(req, res, next);
 });
 app.use(express.json());
 app.use(morgan('dev'));
+app.use(sessionMiddleware);
+app.use(loadUser);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', uptime: process.uptime(), timestamp: Date.now() });
 });
 
+app.use('/api/auth', authRouter);
+
+// 以下路由全部需登录
 app.use('/api', proxyRouter);
-app.use('/api/searchapi', searchapiRouter);
+app.use('/api/searchapi', requireAuth, searchapiRouter);
 app.use('/api/img', imageProxyRouter);
+app.use('/api/tasks', requireAuth, tasksRouter);
+app.use('/api/library', requireAuth, libraryRouter);
+app.use('/api/llm', requireAuth, llmRouter);
+app.use('/api/landings', requireAuth, landingsRouter);
 
 // 生产模式:Express 同时服务 client/dist/ 静态文件 + SPA fallback
 // (开发用 Vite dev 时,client/dist/ 不存在,这块自动 noop)
@@ -81,4 +98,5 @@ app.use(errorHandler);
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[ad-spy-tool] listening on 0.0.0.0:${PORT}`);
   console.log(`[ad-spy-tool] CORS allow: localhost + LAN (192.168/10/172.16-31).x.x:5173`);
+  startScheduler({ intervalHours: Number(process.env.SNAPSHOT_INTERVAL_HOURS) || 24 });
 });

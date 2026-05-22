@@ -79,9 +79,15 @@ router.get('/', async (req, res, next) => {
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },
         signal: controller.signal,
+        // 防 SSRF:不跟随 3xx,避免恶意 CDN 重定向到内网
+        redirect: 'manual',
       });
     } finally {
       clearTimeout(timeout);
+    }
+
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return res.status(502).send('upstream returned redirect (blocked for security)');
     }
 
     if (!upstream.ok) {

@@ -1,12 +1,15 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { currentSource } from '../api/sources';
 import { useI18n } from '../i18n';
 import LanguageSwitcher from './LanguageSwitcher';
+import { useAuth } from '../hooks/useAuth';
 
 export default function Layout() {
   const { t } = useI18n();
   const source = currentSource();
   const hasToken = source.hasToken();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 px-3 py-2 rounded-md text-sm transition ${
@@ -30,8 +33,20 @@ export default function Layout() {
             {t('nav.section')}
           </div>
           <NavLink to="/" end className={linkClass}>
+            <Icon kind="library" />
+            素材库
+          </NavLink>
+          <NavLink to="/tasks" className={linkClass}>
+            <Icon kind="tasks" />
+            {t('nav.tasks')}
+          </NavLink>
+          <NavLink to="/keywords" className={linkClass}>
+            <Icon kind="keywords" />
+            关键词分析
+          </NavLink>
+          <NavLink to="/search-quick" className={linkClass} title="不入库的即时预览,用来试关键词">
             <Icon kind="search" />
-            {t('nav.search')}
+            快速试搜
           </NavLink>
           <NavLink to="/advertiser" className={linkClass}>
             <Icon kind="user" />
@@ -71,6 +86,20 @@ export default function Layout() {
             <Icon kind="settings" />
             {t('nav.settings')}
           </NavLink>
+          {user && (
+            <div className="px-3 pt-2 mt-2 border-t border-slate-800">
+              <div className="text-[10px] text-slate-500 truncate" title={user.email}>
+                {user.name || user.email}
+                {user.role === 'admin' && <span className="ml-1 text-amber-400">admin</span>}
+              </div>
+              <button
+                onClick={async () => { await logout(); navigate('/login'); }}
+                className="mt-1 text-[11px] text-slate-400 hover:text-white"
+              >
+                退出登录
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -83,9 +112,32 @@ export default function Layout() {
   );
 }
 
-function Icon({ kind }: { kind: 'search' | 'user' | 'chart' | 'star' | 'settings' }) {
+function Icon({ kind }: { kind: 'search' | 'user' | 'chart' | 'star' | 'settings' | 'tasks' | 'library' | 'keywords' }) {
   const common = 'w-4 h-4 flex-shrink-0';
   switch (kind) {
+    case 'tasks':
+      return (
+        <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="4" width="18" height="4" rx="1" />
+          <rect x="3" y="10" width="18" height="4" rx="1" />
+          <rect x="3" y="16" width="18" height="4" rx="1" />
+        </svg>
+      );
+    case 'library':
+      return (
+        <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+        </svg>
+      );
+    case 'keywords':
+      return (
+        <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M4 6h16M4 12h10M4 18h7" strokeLinecap="round" />
+        </svg>
+      );
     case 'search':
       return (
         <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

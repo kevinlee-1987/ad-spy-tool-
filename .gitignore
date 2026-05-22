@@ -9,6 +9,7 @@ client/dist/
 client/tsconfig.tsbuildinfo
 *.tsbuildinfo
 server/.env
+server/data/
 logs/
 
 # Editor

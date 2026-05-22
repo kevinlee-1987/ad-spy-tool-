@@ -1,0 +1,44 @@
+import PQueue from 'p-queue';
+import { EventEmitter } from 'node:events';
+
+// 全局单例:任务串行跑(SearchApi.io 用配额,并发跑没好处)
+export const taskQueue = new PQueue({ concurrency: 1 });
+
+// 进度事件总线:routes 里挂 SSE,worker 里 emit
+export const bus = new EventEmitter();
+bus.setMaxListeners(0); // 允许任意数量 SSE 监听
+
+// 事件类型:'task:update'  payload = { id, status, progress_done, progress_total, ads_count, ads_new, error }
+//          'task:log'     payload = { id, msg, level }
+export const TASK_EVT = 'task:update';
+export const LOG_EVT = 'task:log';
+
+// 镜像所有 task 日志到服务器 stdout,方便排查
+bus.on(LOG_EVT, (p) => {
+  const tag = p.level === 'error' ? '[task ERR]' : '[task]';
+  console.log(`${tag} ${p.id} ${p.msg}`);
+});
+
+// 中止信号:taskId → AbortController。worker 长循环里检查 isAborted。
+const _aborts = new Map();
+
+export function registerAbort(taskId) {
+  const ctrl = new AbortController();
+  _aborts.set(taskId, ctrl);
+  return ctrl;
+}
+
+export function abortTask(taskId) {
+  const ctrl = _aborts.get(taskId);
+  if (!ctrl) return false;
+  ctrl.abort();
+  return true;
+}
+
+export function isAborted(taskId) {
+  return !!_aborts.get(taskId)?.signal.aborted;
+}
+
+export function clearAbort(taskId) {
+  _aborts.delete(taskId);
+}

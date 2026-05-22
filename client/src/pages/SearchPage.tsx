@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import SearchBar from '../components/SearchBar';
+import { createTask } from '../api/tasks';
+import { getSearchApiKey } from '../api/searchapi';
 import FilterPanel, { type LandingFilter } from '../components/FilterPanel';
 import AdCard from '../components/AdCard';
 import AdvertiserGroup from '../components/AdvertiserGroup';
@@ -31,6 +33,36 @@ export default function SearchPage() {
   const { loading, error, ads, nextCursor, search, loadMore } = useAdSearch();
   const source = currentSource();
   const hasToken = source.hasToken();
+  const navigate = useNavigate();
+  const [saving, setSaving] = useState(false);
+
+  async function saveAsTask() {
+    if (!keyword.trim()) return;
+    if (!getSearchApiKey()) {
+      alert('需要 SearchApi.io API Key');
+      return;
+    }
+    if (!confirm(`把「${keyword}」+ 当前筛选保存为任务入库?\n会用 SearchApi.io 重抓 60 条 + 自动打标 + 抓 Shopify 销量。`)) return;
+    setSaving(true);
+    try {
+      const task = await createTask({
+        keywords: [keyword.trim()],
+        country: countries[0] || 'US',
+        active_status: status,
+        media_type: mediaType,
+        per_keyword_limit: 60,
+        auto_tag: true,
+        auto_scrape_landing: true,
+      });
+      if (confirm(`任务 ${task.id} 已加入队列,跳到任务页看进度?`)) {
+        navigate('/tasks');
+      }
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function handleSearch(kw: string) {
     setKeyword(kw);
@@ -75,9 +107,20 @@ export default function SearchPage() {
   return (
     <div>
       <PageHeader
-        title={t('nav.search')}
-        subtitle={t('search.pageSubtitle')}
+        title="快速试搜"
+        subtitle="即时预览,不入库。看完想留就点「保存为任务」"
         metric={ads.length > 0 ? { label: t('search.totalResultsSuffix'), value: visibleAds.length } : null}
+        actions={
+          keyword ? (
+            <button
+              onClick={saveAsTask}
+              disabled={saving || !hasToken}
+              className="px-3 py-1.5 bg-slate-900 text-white text-sm font-medium rounded hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed"
+            >
+              {saving ? '提交中...' : '保存为任务入库 →'}
+            </button>
+          ) : null
+        }
       />
 
       {!hasToken && (

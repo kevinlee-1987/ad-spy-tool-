@@ -1,0 +1,156 @@
+import bcrypt from 'bcryptjs';
+import session from 'express-session';
+import SQLiteStoreFactory from 'better-sqlite3-session-store';
+import { Router } from 'express';
+import { nanoid } from 'nanoid';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import db from './db.js';
+import rateLimit from 'express-rate-limit';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(__dirname, 'data');
+mkdirSync(DATA_DIR, { recursive: true });
+
+// SESSION_SECRET 优先级:env > 持久化文件 > 自动生成
+const SECRET_FILE = path.join(DATA_DIR, '.session-secret');
+function resolveSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  if (existsSync(SECRET_FILE)) {
+    const s = readFileSync(SECRET_FILE, 'utf8').trim();
+    if (s.length >= 32) return s;
+  }
+  const fresh = randomBytes(48).toString('hex');
+  writeFileSync(SECRET_FILE, fresh, 'utf8');
+  try { chmodSync(SECRET_FILE, 0o600); } catch {}
+  console.log(`[auth] 自动生成 SESSION_SECRET 写入 ${SECRET_FILE}(也可设 env SESSION_SECRET 覆盖)`);
+  return fresh;
+}
+const SESSION_SECRET = resolveSecret();
+
+const SQLiteStore = SQLiteStoreFactory(session);
+const sessionStore = new SQLiteStore({
+  client: db,
+  expired: { clear: true, intervalMs: 60 * 60 * 1000 },
+});
+
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+export const sessionMiddleware = session({
+  store: sessionStore,
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  name: 'ad_spy_sid',
+  cookie: {
+    httpOnly: true,
+    maxAge: 30 * 24 * 3600_000, // 30 天
+    sameSite: 'lax',
+    secure: IS_PROD, // HTTPS 才发送
+  },
+});
+
+// 把 req.user 从 session 注水
+export function loadUser(req, _res, next) {
+  const uid = req.session?.userId;
+  if (uid) {
+    const u = db.prepare('SELECT id, email, name, role FROM users WHERE id=?').get(uid);
+    if (u) req.user = u;
+  }
+  next();
+}
+
+export function requireAuth(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: '请先登录' } });
+  next();
+}
+
+const router = Router();
+
+// 防爆破:5 次/分钟,按 IP
+const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: { code: 'RATE_LIMITED', message: '尝试过于频繁,1 分钟后再试' } },
+});
+
+router.post('/signup', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const name = String(req.body?.name || '').trim() || email.split('@')[0];
+
+  if (!email || !email.includes('@')) return res.status(400).json({ error: { code: 'BAD_EMAIL', message: '邮箱格式不对' } });
+  if (password.length < 6) return res.status(400).json({ error: { code: 'BAD_PASSWORD', message: '密码至少 6 位' } });
+
+  const exists = db.prepare('SELECT id FROM users WHERE email=?').get(email);
+  if (exists) return res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: '邮箱已注册' } });
+
+  const id = `u_${nanoid(10)}`;
+  const hash = await bcrypt.hash(password, 10);
+  const now = Date.now();
+
+  // 第一个用户自动 admin
+  const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  const role = userCount === 0 ? 'admin' : 'user';
+
+  db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(id, email, hash, name, role, now);
+
+  // 第一个 admin:把所有 orphan(user_id IS NULL)数据归他名下
+  if (role === 'admin') {
+    const tables = ['tasks', 'ads', 'ad_tags', 'ad_analyses', 'filter_presets'];
+    for (const t of tables) {
+      db.prepare(`UPDATE ${t} SET user_id=? WHERE user_id IS NULL`).run(id);
+    }
+  } else {
+    // 新用户 seed 4 个内置预设(admin 已经从 orphan 继承了原始 seed)
+    seedBuiltinPresets(id);
+  }
+
+  req.session.userId = id;
+  res.json({ id, email, name, role });
+});
+
+function seedBuiltinPresets(userId) {
+  const now = Date.now();
+  const insert = db.prepare(`
+    INSERT INTO filter_presets (id, user_id, name, is_builtin, conditions, sort_by, created_at, updated_at)
+    VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+  `);
+  const list = [
+    ['preset-burning', '🔥 爆款(热度 ≥ 60)', { heat_gte: 60, has_landing_url: true }, 'heat:desc'],
+    ['preset-high-score', '高分广告', { total_active_seconds_gte: 604800, is_active: true, stopped_within_days_gte: 3, has_landing_url: true }, 'total_active_seconds:desc'],
+    ['preset-active-week', '近 7 天仍在投', { is_active: true, total_active_seconds_gte: 86400 }, 'updated_at:desc'],
+    ['preset-evergreen', '常青广告(90 天+)', { total_active_seconds_gte: 7776000 }, 'total_active_seconds:desc'],
+    ['preset-indie', '🎯 独立站精选(排除连锁/品牌)', { platform: ['shopify'], has_landing_url: true, has_tags: true, heat_gte: 30 }, 'heat:desc'],
+  ];
+  for (const [pid, name, conds, sort] of list) {
+    insert.run(`${pid}-${userId.slice(-6)}`, userId, name, JSON.stringify(conds), sort, now, now);
+  }
+}
+
+router.post('/login', authLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const u = db.prepare('SELECT id, email, password_hash, name, role FROM users WHERE email=?').get(email);
+  if (!u) return res.status(401).json({ error: { code: 'BAD_CREDENTIALS', message: '邮箱或密码错' } });
+  const ok = await bcrypt.compare(password, u.password_hash);
+  if (!ok) return res.status(401).json({ error: { code: 'BAD_CREDENTIALS', message: '邮箱或密码错' } });
+  req.session.userId = u.id;
+  res.json({ id: u.id, email: u.email, name: u.name, role: u.role });
+});
+
+router.post('/logout', (req, res) => {
+  req.session.destroy(() => res.json({ ok: true }));
+});
+
+router.get('/me', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: { code: 'UNAUTHENTICATED' } });
+  res.json(req.user);
+});
+
+export default router;

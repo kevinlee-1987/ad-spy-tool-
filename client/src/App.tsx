@@ -1,16 +1,37 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import SearchPage from './pages/SearchPage';
+import TasksPage from './pages/TasksPage';
+import LibraryPage from './pages/LibraryPage';
+import KeywordsPage from './pages/KeywordsPage';
 import AdvertiserPage from './pages/AdvertiserPage';
 import DashboardPage from './pages/DashboardPage';
 import FavoritesPage from './pages/FavoritesPage';
 import SettingsPage from './pages/SettingsPage';
+import LoginPage from './pages/LoginPage';
+import { AuthProvider, useAuth } from './hooks/useAuth';
 
-export default function App() {
+function ProtectedRoutes() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
+        加载中...
+      </div>
+    );
+  }
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<SearchPage />} />
+        <Route path="/" element={<LibraryPage />} />
+        <Route path="/search-quick" element={<SearchPage />} />
+        <Route path="/tasks" element={<TasksPage />} />
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/keywords" element={<KeywordsPage />} />
         <Route path="/advertiser" element={<AdvertiserPage />} />
         <Route path="/advertiser/:pageId" element={<AdvertiserPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
@@ -19,5 +40,17 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage mode="login" />} />
+        <Route path="/signup" element={<LoginPage mode="signup" />} />
+        <Route path="/*" element={<ProtectedRoutes />} />
+      </Routes>
+    </AuthProvider>
   );
 }
