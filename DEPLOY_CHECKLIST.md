@@ -55,7 +55,7 @@ npm install --prefix client
 npm run build    # 构建前端到 client/dist/
 ```
 
-### 1.4 启动 PM2 + 开机自启
+### 1.4 启动 PM2 + 开机自启 + 日志轮转
 
 ```bash
 pm2 start ecosystem.config.cjs
@@ -64,6 +64,13 @@ pm2 save
 # 注册系统服务,机器重启后自动拉起
 pm2 startup
 # 跟着提示运行它返回的那条 sudo systemctl 命令
+
+# 防止 logs 撑爆磁盘 —— 一次性配置(全局生效)
+pm2 install pm2-logrotate
+pm2 set pm2-logrotate:max_size 10M
+pm2 set pm2-logrotate:retain 14
+pm2 set pm2-logrotate:compress true
+pm2 set pm2-logrotate:rotateInterval '0 0 * * *'
 
 # 看日志确认启动正常
 pm2 logs ad-spy-tool --lines 30

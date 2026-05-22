@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { nanoid } from 'nanoid';
 import db from '../db.js';
-import { taskQueue, bus, TASK_EVT, LOG_EVT, registerAbort, abortTask, clearAbort, isAborted } from '../queue.js';
+import { taskQueue, bus, TASK_EVT, LOG_EVT, registerAbort, abortTask, clearAbort, isAborted, trySseConnect, sseDisconnect } from '../queue.js';
 import { runSearchTask } from '../workers/searchWorker.js';
 import { tagTaskAds } from '../workers/llmTagger.js';
 import { scrapeTaskLandings, domainOf } from '../workers/shopifyWorker.js';
 import { getUserKey, getUserLLM } from './settings.js';
+import { rebuildHeatForUser } from '../heatRebuild.js';
 
 const router = Router();
 
@@ -77,6 +78,8 @@ router.post('/', (req, res) => {
       if (auto_scrape_landing) {
         await scrapeTaskLandings({ taskId: id });
       }
+      // 重算 heat
+      try { rebuildHeatForUser(req.user.id); } catch {}
     } catch (e) {
       const isAbort = e.message === 'aborted' || isAborted(id);
       db.prepare(`UPDATE tasks SET status=?, error=?, finished_at=? WHERE id=?`).run(
@@ -180,6 +183,7 @@ router.post('/:id/retag', (req, res) => {
   taskQueue.add(async () => {
     try {
       await tagTaskAds({ taskId: req.params.id, provider: llm.provider, apiKey: llm.key, onlyMissing: !!only_missing });
+      try { rebuildHeatForUser(req.user.id); } catch {}
     } catch (e) {
       const { bus: b, LOG_EVT: L } = await import('../queue.js');
       b.emit(L, { id: req.params.id, msg: `retag 失败: ${e.message}`, level: 'error', ts: Date.now() });
@@ -198,6 +202,7 @@ router.post('/:id/scrape-landings', (req, res) => {
   taskQueue.add(async () => {
     try {
       await scrapeTaskLandings({ taskId: req.params.id, force: !!force });
+      try { rebuildHeatForUser(req.user.id); } catch {}
     } catch (e) {
       const { bus: b, LOG_EVT: L } = await import('../queue.js');
       b.emit(L, { id: req.params.id, msg: `落地页抓取失败: ${e.message}`, level: 'error', ts: Date.now() });
@@ -210,6 +215,9 @@ router.post('/:id/scrape-landings', (req, res) => {
 // SSE 进度推送(订阅 task:update 和 task:log)
 router.get('/:id/stream', (req, res) => {
   const taskId = req.params.id;
+  if (!trySseConnect(req.user.id)) {
+    return res.status(429).json({ error: { code: 'SSE_LIMIT', message: '同时打开的实时连接太多,关闭一些 tab 再试' } });
+  }
   res.set({
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
@@ -246,6 +254,7 @@ router.get('/:id/stream', (req, res) => {
     clearInterval(ping);
     bus.off(TASK_EVT, onTask);
     bus.off(LOG_EVT, onLog);
+    sseDisconnect(req.user.id);
   });
 });
 

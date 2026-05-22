@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { testLLM, PROVIDERS, type LlmProvider } from '../api/llm';
 import { cleanupDivergentTags } from '../api/library';
 import { snapshotAll, streamSnapshot, type SnapshotLog } from '../api/landings';
+import { changePassword } from '../api/auth';
 import { useI18n } from '../i18n';
 import { useSettings } from '../hooks/useSettings';
 import { useAuth } from '../hooks/useAuth';
@@ -53,6 +54,7 @@ export default function SettingsPage() {
             {user?.role === 'admin' && <span className="ml-2 px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] rounded">admin</span>}
           </div>
           <div className="text-xs text-slate-500 mt-1">{user?.email}</div>
+          <ChangePasswordForm />
         </Card>
 
         <Card>
@@ -394,4 +396,44 @@ function Label({ children }: { children: React.ReactNode }) {
 
 function Saved({ children }: { children: React.ReactNode }) {
   return <span className="text-emerald-600 text-xs font-normal">{children}</span>;
+}
+
+function ChangePasswordForm() {
+  const [open, setOpen] = useState(false);
+  const [oldP, setOldP] = useState('');
+  const [newP, setNewP] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+
+  async function submit() {
+    if (newP.length < 6) { setMsg({ ok: false, t: '新密码至少 6 位' }); return; }
+    setBusy(true);
+    try {
+      await changePassword(oldP, newP);
+      setMsg({ ok: true, t: '✓ 密码已修改' });
+      setOldP(''); setNewP('');
+      setTimeout(() => { setOpen(false); setMsg(null); }, 1500);
+    } catch (e) {
+      setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return <button onClick={() => setOpen(true)} className="mt-2 text-xs text-blue-600 hover:underline">修改密码</button>;
+  }
+  return (
+    <div className="mt-2 space-y-2 border-t border-slate-200 pt-3">
+      <input type="password" value={oldP} onChange={(e) => setOldP(e.target.value)} placeholder="旧密码" className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm" />
+      <input type="password" value={newP} onChange={(e) => setNewP(e.target.value)} placeholder="新密码(≥6 位)" className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm" />
+      <div className="flex gap-2">
+        <button onClick={submit} disabled={busy || !oldP || newP.length < 6} className="px-3 py-1.5 bg-slate-900 text-white text-xs rounded font-medium hover:bg-slate-800 disabled:bg-slate-300">
+          {busy ? '提交中...' : '确认修改'}
+        </button>
+        <button onClick={() => { setOpen(false); setMsg(null); setOldP(''); setNewP(''); }} className="px-3 py-1.5 border border-slate-300 text-slate-700 text-xs rounded">取消</button>
+      </div>
+      {msg && <div className={`text-xs px-2 py-1 rounded ${msg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{msg.t}</div>}
+    </div>
+  );
 }

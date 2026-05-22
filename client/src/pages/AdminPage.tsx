@@ -3,13 +3,15 @@ import PageHeader from '../components/PageHeader';
 import {
   listUsers, createUser, deleteUser, changeUserRole, resetPassword,
   listInvites, createInvite, deleteInvite,
-  type AdminUser, type InviteCode,
+  listAnnouncements, createAnnouncement, setAnnouncementActive, deleteAnnouncement,
+  listErrors, clearOldErrors,
+  type AdminUser, type InviteCode, type Announcement, type ErrorLog,
 } from '../api/admin';
 import { useAuth } from '../hooks/useAuth';
 
 export default function AdminPage() {
   const { user: currentUser } = useAuth();
-  const [tab, setTab] = useState<'users' | 'invites'>('users');
+  const [tab, setTab] = useState<'users' | 'invites' | 'announcements' | 'errors'>('users');
 
   return (
     <div>
@@ -21,6 +23,8 @@ export default function AdminPage() {
         {[
           { id: 'users', label: '用户' },
           { id: 'invites', label: '邀请码' },
+          { id: 'announcements', label: '公告' },
+          { id: 'errors', label: '错误日志' },
         ].map((t) => (
           <button
             key={t.id}
@@ -33,7 +37,106 @@ export default function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === 'users' ? <UsersPanel currentUserId={currentUser?.id || ''} /> : <InvitesPanel />}
+      {tab === 'users' && <UsersPanel currentUserId={currentUser?.id || ''} />}
+      {tab === 'invites' && <InvitesPanel />}
+      {tab === 'announcements' && <AnnouncementsPanel />}
+      {tab === 'errors' && <ErrorsPanel />}
+    </div>
+  );
+}
+
+function AnnouncementsPanel() {
+  const [items, setItems] = useState<Announcement[]>([]);
+  const [msg, setMsg] = useState('');
+  const [level, setLevel] = useState<'info' | 'warning' | 'success'>('info');
+  const [creating, setCreating] = useState(false);
+
+  async function refresh() { try { setItems(await listAnnouncements()); } catch {} }
+  useEffect(() => { refresh(); }, []);
+
+  async function create() {
+    if (!msg.trim()) return;
+    setCreating(true);
+    try { await createAnnouncement(msg.trim(), level); setMsg(''); await refresh(); }
+    catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+    finally { setCreating(false); }
+  }
+
+  return (
+    <div>
+      <div className="mb-3 p-3 bg-white border border-slate-200 rounded space-y-2">
+        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="公告内容" rows={2} className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm" />
+        <div className="flex items-center gap-2">
+          <select value={level} onChange={(e) => setLevel(e.target.value as typeof level)} className="px-2 py-1.5 border border-slate-300 rounded text-sm">
+            <option value="info">info(蓝)</option>
+            <option value="warning">warning(橙)</option>
+            <option value="success">success(绿)</option>
+          </select>
+          <button onClick={create} disabled={creating || !msg.trim()} className="ml-auto px-3 py-1.5 bg-slate-900 text-white text-sm rounded hover:bg-slate-800 disabled:bg-slate-300">
+            {creating ? '发布中...' : '+ 发布公告'}
+          </button>
+        </div>
+      </div>
+      <div className="bg-white border border-slate-200 rounded overflow-hidden">
+        {items.length === 0 ? (
+          <div className="p-4 text-center text-sm text-slate-500">没有公告</div>
+        ) : items.map((a) => (
+          <div key={a.id} className="border-t border-slate-100 first:border-t-0 px-3 py-2 flex items-center gap-3">
+            <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded ${a.level === 'warning' ? 'bg-amber-100 text-amber-800' : a.level === 'success' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>{a.level}</span>
+            <span className="flex-1 text-sm text-slate-800">{a.message}</span>
+            <span className="text-xs text-slate-400 tnum">{new Date(a.created_at).toLocaleString()}</span>
+            <button
+              onClick={async () => { await setAnnouncementActive(a.id, !a.active); refresh(); }}
+              className="text-xs text-slate-600 hover:text-slate-900"
+            >{a.active ? '隐藏' : '激活'}</button>
+            <button onClick={async () => { if (confirm('删除?')) { await deleteAnnouncement(a.id); refresh(); } }} className="text-xs text-rose-600 hover:text-rose-800">删除</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ErrorsPanel() {
+  const [items, setItems] = useState<ErrorLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState<number | null>(null);
+
+  async function refresh() { setLoading(true); try { setItems(await listErrors()); } finally { setLoading(false); } }
+  useEffect(() => { refresh(); }, []);
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
+        <span>近 100 条 5xx 错误</span>
+        <button
+          onClick={async () => { if (confirm('清理 7 天前的错误日志?')) { await clearOldErrors(); refresh(); } }}
+          className="text-slate-600 hover:text-slate-900"
+        >清理 7 天前</button>
+      </div>
+      {loading ? <div className="p-4 text-sm text-slate-500">加载中...</div> : items.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded p-6 text-center text-sm text-emerald-700">✓ 暂无 5xx 错误</div>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded overflow-hidden">
+          {items.map((e) => (
+            <div key={e.id} className="border-t border-slate-100 first:border-t-0">
+              <div onClick={() => setExpanded(expanded === e.id ? null : e.id)} className="px-3 py-2 flex items-center gap-3 cursor-pointer hover:bg-slate-50 text-sm">
+                <span className="px-1.5 py-0.5 text-[10px] font-mono bg-rose-100 text-rose-700 rounded">{e.status}</span>
+                <span className="text-slate-600 text-xs font-mono">{e.method}</span>
+                <span className="flex-1 truncate text-slate-700">{e.message}</span>
+                <span className="text-xs text-slate-400 tnum">{new Date(e.created_at).toLocaleString()}</span>
+              </div>
+              {expanded === e.id && (
+                <div className="bg-slate-50 px-3 py-2 border-t border-slate-100 text-xs">
+                  <div className="text-slate-600 mb-1">URL: <span className="font-mono">{e.url}</span></div>
+                  <div className="text-slate-600 mb-1">User: {e.user_email || 'anonymous'}</div>
+                  {e.stack && <pre className="bg-slate-900 text-slate-100 p-2 rounded overflow-auto max-h-48 text-[10px]">{e.stack}</pre>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

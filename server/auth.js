@@ -29,6 +29,7 @@ function resolveSecret() {
   return fresh;
 }
 const SESSION_SECRET = resolveSecret();
+export const SECRET_FOR_ENCRYPTION = SESSION_SECRET;
 
 const SQLiteStore = SQLiteStoreFactory(session);
 const sessionStore = new SQLiteStore({
@@ -75,13 +76,17 @@ export function requireAdmin(req, res, next) {
 
 const router = Router();
 
-// 防爆破:5 次/分钟,按 IP
+// 防爆破:5 次/分钟,优先按 email(共出口 IP 不互相误伤),fallback IP
 const authLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 5,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: { code: 'RATE_LIMITED', message: '尝试过于频繁,1 分钟后再试' } },
+  keyGenerator: (req) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    return email ? `email:${email}` : `ip:${req.ip}`;
+  },
 });
 
 router.post('/signup', authLimiter, async (req, res) => {
@@ -108,6 +113,9 @@ router.post('/signup', authLimiter, async (req, res) => {
     invite = db.prepare('SELECT * FROM invite_codes WHERE code=?').get(inviteCode);
     if (!invite) return res.status(403).json({ error: { code: 'BAD_INVITE', message: '邀请码无效' } });
     if (invite.used_by) return res.status(403).json({ error: { code: 'INVITE_USED', message: '邀请码已被使用' } });
+    if (invite.expires_at && invite.expires_at < Date.now()) {
+      return res.status(403).json({ error: { code: 'INVITE_EXPIRED', message: '邀请码已过期' } });
+    }
   }
 
   const id = `u_${nanoid(10)}`;
@@ -166,6 +174,20 @@ router.post('/login', authLimiter, async (req, res) => {
 
 router.post('/logout', (req, res) => {
   req.session.destroy(() => res.json({ ok: true }));
+});
+
+router.post('/change-password', async (req, res) => {
+  if (!req.user) return res.status(401).json({ error: { code: 'UNAUTHENTICATED' } });
+  const oldPwd = String(req.body?.old_password || '');
+  const newPwd = String(req.body?.new_password || '');
+  if (newPwd.length < 6) return res.status(400).json({ error: { code: 'BAD_PASSWORD', message: '新密码至少 6 位' } });
+  const u = db.prepare('SELECT password_hash FROM users WHERE id=?').get(req.user.id);
+  if (!u) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
+  const ok = await bcrypt.compare(oldPwd, u.password_hash);
+  if (!ok) return res.status(401).json({ error: { code: 'BAD_OLD', message: '旧密码错' } });
+  const hash = await bcrypt.hash(newPwd, 10);
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, req.user.id);
+  res.json({ ok: true });
 });
 
 router.get('/me', (req, res) => {

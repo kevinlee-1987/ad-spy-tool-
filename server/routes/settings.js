@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import db from '../db.js';
+import { encrypt, decrypt } from '../crypto.js';
+import { SECRET_FOR_ENCRYPTION } from '../auth.js';
 
 const router = Router();
 
@@ -8,8 +10,10 @@ const VALID_PROVIDERS = ['gemini', 'openai', 'deepseek'];
 
 function maskKey(s) {
   if (!s) return null;
-  if (s.length <= 8) return '****';
-  return `${s.slice(0, 4)}****${s.slice(-4)}`;
+  const plain = decrypt(s, SECRET_FOR_ENCRYPTION);
+  if (!plain) return null;
+  if (plain.length <= 8) return '****';
+  return `${plain.slice(0, 4)}****${plain.slice(-4)}`;
 }
 
 // 拉当前用户的 settings(脱敏 — 只返显示用的末 4 位 + 是否已配)
@@ -37,7 +41,8 @@ router.put('/:field', (req, res) => {
   if (!KEY_FIELDS.includes(field)) {
     return res.status(400).json({ error: { code: 'BAD_FIELD', message: `未知 field=${field}` } });
   }
-  const value = String(req.body?.value || '').trim() || null;
+  const raw = String(req.body?.value || '').trim() || null;
+  const value = raw ? encrypt(raw, SECRET_FOR_ENCRYPTION) : null;
   const now = Date.now();
   const exists = db.prepare('SELECT user_id FROM user_settings WHERE user_id=?').get(req.user.id);
   if (exists) {
@@ -70,7 +75,9 @@ router.put('/default-llm-provider', (req, res) => {
 export function getUserKey(userId, field) {
   if (!KEY_FIELDS.includes(field)) return null;
   const row = db.prepare(`SELECT ${field} FROM user_settings WHERE user_id=?`).get(userId);
-  return row?.[field] || null;
+  const v = row?.[field];
+  if (!v) return null;
+  return decrypt(v, SECRET_FOR_ENCRYPTION);
 }
 
 export function getUserDefaultProvider(userId) {
@@ -89,5 +96,11 @@ export function getUserLLM(userId, requestedProvider) {
   }
   return null;
 }
+
+// 全用户都能拉的当前活跃公告
+router.get('/announcements/active', (_req, res) => {
+  const rows = db.prepare(`SELECT id, message, level, created_at FROM announcements WHERE active=1 ORDER BY created_at DESC LIMIT 5`).all();
+  res.json({ data: rows });
+});
 
 export default router;

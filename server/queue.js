@@ -42,3 +42,19 @@ export function isAborted(taskId) {
 export function clearAbort(taskId) {
   _aborts.delete(taskId);
 }
+
+// SSE 连接计数(per-user),防止单用户开太多 tab 拖死服务
+const _sseCount = new Map();
+const SSE_MAX_PER_USER = 8;
+
+export function trySseConnect(userId) {
+  const n = _sseCount.get(userId) || 0;
+  if (n >= SSE_MAX_PER_USER) return false;
+  _sseCount.set(userId, n + 1);
+  return true;
+}
+export function sseDisconnect(userId) {
+  const n = _sseCount.get(userId) || 0;
+  if (n <= 1) _sseCount.delete(userId);
+  else _sseCount.set(userId, n - 1);
+}

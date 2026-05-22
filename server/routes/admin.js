@@ -132,7 +132,7 @@ router.put('/users/:id/password', async (req, res) => {
 
 router.get('/invites', (req, res) => {
   const rows = db.prepare(`
-    SELECT i.code, i.created_at, i.used_at, i.note,
+    SELECT i.code, i.created_at, i.used_at, i.note, i.expires_at,
       c.email AS created_by_email,
       u.email AS used_by_email
     FROM invite_codes i
@@ -145,17 +145,65 @@ router.get('/invites', (req, res) => {
 
 router.post('/invites', (req, res) => {
   const note = String(req.body?.note || '').trim() || null;
+  const expiresDays = Number(req.body?.expires_days) || 30;
   const code = nanoid(10).toUpperCase();
   const now = Date.now();
-  db.prepare('INSERT INTO invite_codes (code, created_by, created_at, note) VALUES (?, ?, ?, ?)')
-    .run(code, req.user.id, now, note);
-  res.json({ code, created_at: now, note });
+  const expiresAt = expiresDays > 0 ? now + expiresDays * 86400_000 : null;
+  db.prepare('INSERT INTO invite_codes (code, created_by, created_at, note, expires_at) VALUES (?, ?, ?, ?, ?)')
+    .run(code, req.user.id, now, note, expiresAt);
+  res.json({ code, created_at: now, note, expires_at: expiresAt });
 });
 
 router.delete('/invites/:code', (req, res) => {
   const r = db.prepare('DELETE FROM invite_codes WHERE code=? AND used_by IS NULL').run(req.params.code);
   if (r.changes === 0) return res.status(400).json({ error: { code: 'NOT_DELETABLE', message: '邀请码不存在或已被使用' } });
   res.json({ ok: true });
+});
+
+// === Announcements(全用户看得到的 banner)===
+router.get('/announcements', (_req, res) => {
+  const rows = db.prepare('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 50').all();
+  res.json({ data: rows });
+});
+
+router.post('/announcements', (req, res) => {
+  const message = String(req.body?.message || '').trim();
+  if (!message) return res.status(400).json({ error: { code: 'EMPTY' } });
+  const level = ['info', 'warning', 'success'].includes(req.body?.level) ? req.body.level : 'info';
+  const id = `ann_${nanoid(8)}`;
+  const now = Date.now();
+  db.prepare('INSERT INTO announcements (id, message, level, active, created_by, created_at) VALUES (?, ?, ?, 1, ?, ?)')
+    .run(id, message, level, req.user.id, now);
+  res.json({ id });
+});
+
+router.put('/announcements/:id/active', (req, res) => {
+  const active = req.body?.active ? 1 : 0;
+  db.prepare('UPDATE announcements SET active=? WHERE id=?').run(active, req.params.id);
+  res.json({ ok: true });
+});
+
+router.delete('/announcements/:id', (req, res) => {
+  db.prepare('DELETE FROM announcements WHERE id=?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// === Error logs ===
+router.get('/errors', (_req, res) => {
+  const limit = 100;
+  const rows = db.prepare(`
+    SELECT e.*, u.email AS user_email
+    FROM error_logs e
+    LEFT JOIN users u ON u.id = e.user_id
+    ORDER BY e.created_at DESC LIMIT ?
+  `).all(limit);
+  res.json({ data: rows });
+});
+
+router.delete('/errors', (_req, res) => {
+  const cutoff = Date.now() - 7 * 86400_000; // 删 7 天前的
+  const r = db.prepare('DELETE FROM error_logs WHERE created_at < ?').run(cutoff);
+  res.json({ deleted: r.changes });
 });
 
 export default router;

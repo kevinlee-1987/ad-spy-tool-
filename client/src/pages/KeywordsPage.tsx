@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
-import { getKeywordsAnalytics, suggestKeywords, deleteAdsByKeyword, type KeywordRow, type KeywordSuggestion } from '../api/library';
+import { getKeywordsAnalytics, suggestKeywords, deleteAdsByKeyword, listPlannedKeywords, addPlannedKeywords, deletePlannedKeyword, type KeywordRow, type KeywordSuggestion, type PlannedKeyword } from '../api/library';
 
 type SortKey = 'avg_heat' | 'max_heat' | 'ads_count' | 'shopify_pct' | 'pages_count';
 
@@ -21,6 +21,13 @@ export default function KeywordsPage() {
   const [q, setQ] = useState('');
   const [showSuggest, setShowSuggest] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [showPlanned, setShowPlanned] = useState(false);
+  const [planned, setPlanned] = useState<PlannedKeyword[]>([]);
+
+  async function loadPlanned() {
+    try { setPlanned(await listPlannedKeywords()); } catch {}
+  }
+  useEffect(() => { loadPlanned(); }, []);
 
   async function handleDeleteKeyword(kw: string, adsCount: number) {
     if (!confirm(`确定删除关键词「${kw}」召回的全部 ${adsCount} 条广告?\n会同时清除它们的 tags / analyses(不可恢复)。`)) return;
@@ -57,18 +64,27 @@ export default function KeywordsPage() {
         subtitle="哪些关键词召回了高质量广告 → 决定下一个深挖哪些"
         metric={rows.length > 0 ? { label: 'KEYWORDS', value: rows.length } : null}
         actions={
-          rows.length > 0 ? (
+          <div className="flex gap-2">
             <button
-              onClick={() => setShowSuggest(true)}
-              className="px-3 py-1.5 bg-purple-600 text-white text-sm font-medium rounded hover:bg-purple-700"
+              onClick={() => setShowPlanned(true)}
+              className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded hover:bg-slate-50"
             >
-              💡 让 LLM 建议下一批关键词
+              📋 待跑清单 ({planned.length})
             </button>
-          ) : null
+            {rows.length > 0 && (
+              <button
+                onClick={() => setShowSuggest(true)}
+                className="px-3 py-1.5 bg-purple-600 text-white text-sm font-medium rounded hover:bg-purple-700"
+              >
+                💡 让 LLM 建议
+              </button>
+            )}
+          </div>
         }
       />
 
-      {showSuggest && <SuggestModal onClose={() => setShowSuggest(false)} />}
+      {showSuggest && <SuggestModal onClose={() => setShowSuggest(false)} onAdded={loadPlanned} />}
+      {showPlanned && <PlannedListModal items={planned} onChange={loadPlanned} onClose={() => setShowPlanned(false)} />}
 
       {loading && (
         <div className="bg-white border border-slate-200 rounded p-10 text-center text-sm text-slate-500">
@@ -149,12 +165,26 @@ export default function KeywordsPage() {
   );
 }
 
-function SuggestModal({ onClose }: { onClose: () => void }) {
+function SuggestModal({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const [suggestions, setSuggestions] = useState<KeywordSuggestion[]>([]);
   const [meta, setMeta] = useState<{ provider: string; model: string; sample_size: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  async function addAllToPlanned() {
+    setAdding(true);
+    try {
+      const r = await addPlannedKeywords(suggestions.map((s) => ({ keyword: s.keyword, note: s.reason, priority: s.priority })));
+      alert(`已加 ${r.added} 个到待跑清单(去顶部「待跑清单」查看)`);
+      onAdded();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAdding(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -196,12 +226,21 @@ function SuggestModal({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex items-center gap-2">
             {suggestions.length > 0 && (
-              <button
-                onClick={copyAll}
-                className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded hover:bg-slate-800"
-              >
-                {copied === 'all' ? '✓ 已复制' : '复制全部'}
-              </button>
+              <>
+                <button
+                  onClick={addAllToPlanned}
+                  disabled={adding}
+                  className="px-3 py-1.5 text-xs bg-purple-600 text-white rounded hover:bg-purple-700 disabled:bg-slate-300"
+                >
+                  {adding ? '加入中...' : '+ 全部加入待跑清单'}
+                </button>
+                <button
+                  onClick={copyAll}
+                  className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded hover:bg-slate-800"
+                >
+                  {copied === 'all' ? '✓ 已复制' : '复制全部'}
+                </button>
+              </>
             )}
             <button onClick={onClose} className="w-8 h-8 rounded hover:bg-slate-200 text-slate-500 text-lg">×</button>
           </div>
@@ -235,6 +274,55 @@ function SuggestModal({ onClose }: { onClose: () => void }) {
             {meta.provider} · {meta.model} · 基于 {meta.sample_size} 条高分样本 · 复制后粘到 Tasks 提交批量任务
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function PlannedListModal({ items, onChange, onClose }: { items: PlannedKeyword[]; onChange: () => void; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  function copyAll() {
+    navigator.clipboard.writeText(items.map((i) => i.keyword).join('\n'));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+  async function remove(id: string) {
+    try { await deletePlannedKeyword(id); onChange(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-lg shadow-xl max-w-xl w-full max-h-[90vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+          <div className="text-sm font-semibold text-slate-900">📋 待跑关键词清单 ({items.length})</div>
+          <div className="flex gap-2">
+            {items.length > 0 && (
+              <button onClick={copyAll} className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded hover:bg-slate-800">
+                {copied ? '✓ 已复制' : '复制全部去 Tasks 提交'}
+              </button>
+            )}
+            <button onClick={onClose} className="w-8 h-8 rounded hover:bg-slate-200 text-slate-500 text-lg">×</button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-auto p-3">
+          {items.length === 0 ? (
+            <div className="text-center text-sm text-slate-500 py-10">
+              清单空。<br />从 LLM 建议里点「+ 全部加入待跑清单」积累候选词。
+            </div>
+          ) : (
+            <ul className="space-y-1.5">
+              {items.map((p) => (
+                <li key={p.id} className="border border-slate-200 rounded px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-medium text-slate-900 flex-1">{p.keyword}</span>
+                    <PriorityChip v={p.priority as 'high' | 'medium' | 'low'} />
+                    <button onClick={() => remove(p.id)} className="text-[10px] text-rose-600 hover:underline">删除</button>
+                  </div>
+                  {p.note && <p className="text-xs text-slate-500 mt-1">{p.note}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );

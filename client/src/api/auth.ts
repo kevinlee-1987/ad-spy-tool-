@@ -34,6 +34,16 @@ export async function signup(email: string, password: string, name?: string, inv
   return body;
 }
 
+export async function changePassword(old_password: string, new_password: string): Promise<void> {
+  const res = await fetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_password, new_password }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);
+}
+
 export async function logout(): Promise<void> {
   await fetch('/api/auth/logout', { method: 'POST' });
 }

@@ -164,6 +164,41 @@ CREATE TABLE IF NOT EXISTS user_settings (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS announcements (
+  id          TEXT PRIMARY KEY,
+  message     TEXT NOT NULL,
+  level       TEXT NOT NULL DEFAULT 'info',
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_by  TEXT,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ann_active ON announcements(active, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS error_logs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT,
+  message     TEXT NOT NULL,
+  stack       TEXT,
+  url         TEXT,
+  method      TEXT,
+  status      INTEGER,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_err_time ON error_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS planned_keywords (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL,
+  keyword       TEXT NOT NULL,
+  note          TEXT,
+  priority      TEXT DEFAULT 'medium',
+  status        TEXT NOT NULL DEFAULT 'pending',
+  added_at      INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE (user_id, keyword)
+);
+CREATE INDEX IF NOT EXISTS idx_planned_user ON planned_keywords(user_id, status);
+
 CREATE TABLE IF NOT EXISTS invite_codes (
   code         TEXT PRIMARY KEY,
   created_by   TEXT NOT NULL,
@@ -182,9 +217,15 @@ addColumnIfMissing('landing_pages', 'newest_product_at', 'TEXT');
 addColumnIfMissing('landing_pages', 'products_map', 'TEXT');
 addColumnIfMissing('tasks', 'user_id', 'TEXT');
 addColumnIfMissing('ads', 'user_id', 'TEXT');
+addColumnIfMissing('ads', 'heat_score', 'INTEGER');
 addColumnIfMissing('ad_tags', 'user_id', 'TEXT');
 addColumnIfMissing('ad_analyses', 'user_id', 'TEXT');
 addColumnIfMissing('filter_presets', 'user_id', 'TEXT');
+addColumnIfMissing('invite_codes', 'expires_at', 'INTEGER');
+
+// 启动时把所有 running/pending 任务标记为 failed(服务器崩了的任务不会永远卡)
+const stale = db.prepare(`UPDATE tasks SET status='failed', error='服务器重启,任务中断', finished_at=? WHERE status IN ('running','pending')`).run(Date.now());
+if (stale.changes > 0) console.log(`[db] 清理 ${stale.changes} 个崩溃残留的 running/pending 任务`);
 
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id);

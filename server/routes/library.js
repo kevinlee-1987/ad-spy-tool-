@@ -86,14 +86,14 @@ function compileConditions(c = {}, userId) {
   return { where, args };
 }
 
-const ALLOWED_SORT = new Set(['total_active_seconds', 'updated_at', 'created_at', 'delivery_start_time']);
+const ALLOWED_SORT = new Set(['total_active_seconds', 'updated_at', 'created_at', 'delivery_start_time', 'heat_score']);
 
 function compileSort(sortBy) {
   if (!sortBy) return 'a.updated_at DESC';
   const [field, dir] = String(sortBy).split(':');
   const f = ALLOWED_SORT.has(field) ? field : 'updated_at';
   const d = String(dir || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
-  return `a.${f} ${d}`;
+  return `a.${f} ${d} NULLS LAST`;
 }
 
 // 把 page 统计算所需的字段一次性拿出来(任务级或全库),给每行附 _product_handle
@@ -143,12 +143,15 @@ router.get('/ads', (req, res) => {
     ? String(req.query.heat_level).split(',').filter(Boolean)
     : null;
 
-  const sortByRaw = String(req.query.sort_by || '');
-  const sortByHeat = sortByRaw.startsWith('heat');
+  let sortByRaw = String(req.query.sort_by || '');
+  // 旧前端可能传 'heat:desc',改成 'heat_score:desc' 走 SQL 列排序
+  if (sortByRaw.startsWith('heat:')) sortByRaw = sortByRaw.replace(/^heat:/, 'heat_score:');
+  if (sortByRaw === 'heat') sortByRaw = 'heat_score:desc';
+  const sortByHeat = false;  // 不再走 post-sort
 
   const { where, args } = compileConditions(conditions, req.user.id);
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const orderBy = compileSort(sortByHeat ? 'updated_at:desc' : sortByRaw);
+  const orderBy = compileSort(sortByRaw);
 
   // 没有 landing/heat 筛选/排序时走简单分页;有的话先全取(走 limit/offset 不准),取 cap=2000 内 post-filter
   const needsPostFilter = !!platformFilter || newCountGte !== null || heatGte !== null || heatLevels !== null || sortByHeat;
@@ -321,6 +324,85 @@ router.post('/ads/:id/analyze', async (req, res, next) => {
   }
 });
 
+// 导出选中广告为 Markdown 报告(含 heat / tag / landing / 深度分析)
+router.post('/ads/export-md', (req, res) => {
+  const ids = Array.isArray(req.body?.ad_ids) ? req.body.ad_ids.map(String).filter(Boolean) : [];
+  if (ids.length === 0) return res.status(400).json({ error: { code: 'NO_IDS', message: '缺少 ad_ids' } });
+
+  const ph = ids.map(() => '?').join(',');
+  const ads = db.prepare(`
+    SELECT a.*, t.category, t.creative_type, t.selling_point, t.price_range, t.confidence,
+      an.analysis AS analysis_json
+    FROM ads a
+    LEFT JOIN ad_tags t ON t.ad_id = a.ad_id
+    LEFT JOIN ad_analyses an ON an.ad_id = a.ad_id
+    WHERE a.ad_id IN (${ph}) AND a.user_id=?
+  `).all(...ids, req.user.id);
+
+  const domains = Array.from(new Set(ads.map((r) => domainOf(r.link_url)).filter(Boolean)));
+  let landingByDomain = new Map();
+  if (domains.length > 0) {
+    const ph2 = domains.map(() => '?').join(',');
+    const lps = db.prepare(`SELECT * FROM landing_pages WHERE domain IN (${ph2})`).all(...domains);
+    landingByDomain = new Map(lps.map((l) => [l.domain, l]));
+  }
+
+  const now = new Date();
+  let md = `# 广告情报报告\n\n生成时间:${now.toLocaleString()}\n共 ${ads.length} 条广告\n\n---\n\n`;
+
+  for (const ad of ads) {
+    const landing = domainOf(ad.link_url) ? landingByDomain.get(domainOf(ad.link_url)) : null;
+    let analysis = null;
+    if (ad.analysis_json) {
+      try { analysis = JSON.parse(ad.analysis_json); } catch {}
+    }
+    md += `## ${ad.page_name || '(unknown page)'} — 热度 ${ad.heat_score || '?'}\n\n`;
+    md += `- 关键词:\`${ad.keyword || '-'}\`\n`;
+    md += `- 状态:${ad.is_active ? '活跃' : '已停'} · ${ad.is_video ? '视频' : '图片'} · 投放 ${ad.total_active_seconds ? Math.floor(ad.total_active_seconds / 86400) + '天' : '?'}\n`;
+    md += `- 落地页:${ad.link_url || '-'}\n`;
+    if (ad.cta_text) md += `- CTA:${ad.cta_text}\n`;
+    if (ad.body_text) md += `\n> ${ad.body_text.slice(0, 400).replace(/\n/g, '\n> ')}\n\n`;
+    if (ad.category) {
+      md += `**标签**:\`${ad.category}\` · \`${ad.creative_type}\` · \`${ad.price_range}\``;
+      if (ad.selling_point && ad.selling_point !== 'unclear') md += ` · ${ad.selling_point}`;
+      md += `\n\n`;
+    }
+    if (landing?.platform === 'shopify' && landing.product_count != null) {
+      md += `**店铺**:Shopify · ${landing.product_count} SKU · $${landing.price_min}-${landing.price_max} (中位 $${landing.price_median?.toFixed(0)}) · 新品 ${landing.new_30d}/30d · 断货 ${((landing.oos_rate || 0) * 100).toFixed(0)}%\n\n`;
+    }
+    if (analysis) {
+      md += `### 🧠 深度分析\n\n`;
+      md += `**产品**(${analysis.product_assessment.selling_potential}潜力):${analysis.product_assessment.summary}\n\n`;
+      md += `${analysis.product_assessment.reasoning}\n\n`;
+      md += `**创意拆解**:\n`;
+      md += `- 钩子:${analysis.creative_breakdown.hook}\n`;
+      md += `- 价值主张:${analysis.creative_breakdown.value_prop}\n`;
+      md += `- CTA:${analysis.creative_breakdown.cta_strength}\n\n`;
+      if (analysis.creative_breakdown.what_works?.length) {
+        md += `✅ 可借鉴:\n` + analysis.creative_breakdown.what_works.map((x) => `- ${x}`).join('\n') + '\n\n';
+      }
+      if (analysis.creative_breakdown.what_to_improve?.length) {
+        md += `⚠️ 可改进:\n` + analysis.creative_breakdown.what_to_improve.map((x) => `- ${x}`).join('\n') + '\n\n';
+      }
+      md += `**店铺评估**(${analysis.store_assessment.maturity}):${analysis.store_assessment.specialization} · ${analysis.store_assessment.follow_worthy ? '⭐值得跟踪' : '不必跟'}\n\n`;
+      md += `${analysis.store_assessment.notes}\n\n`;
+      md += `**🎯 给你的机会** ${analysis.opportunity_for_you.should_copy ? '(建议借鉴)' : '(不建议跟)'}:\n\n`;
+      md += `${analysis.opportunity_for_you.angle_to_differentiate}\n\n`;
+      if (analysis.opportunity_for_you.next_steps?.length) {
+        md += `下一步:\n` + analysis.opportunity_for_you.next_steps.map((x) => `- ${x}`).join('\n') + '\n\n';
+      }
+      if (analysis.red_flags?.length) {
+        md += `🚩 红旗:\n` + analysis.red_flags.map((x) => `- ${x}`).join('\n') + '\n\n';
+      }
+    }
+    md += `---\n\n`;
+  }
+
+  res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="ad-spy-report-${Date.now()}.md"`);
+  res.send(md);
+});
+
 // 按关键词清除该关键词召回的全部广告(级联 ad_tags / ad_analyses)
 router.post('/ads/delete-by-keyword', (req, res) => {
   const kw = String(req.body?.keyword || '').trim();
@@ -364,6 +446,38 @@ router.post('/cleanup-divergent-tags', (req, res) => {
   const stats = db.prepare(`SELECT COUNT(*) AS n FROM ad_tags WHERE user_id=? AND category NOT IN (${placeholders})`).get(req.user.id, ...ALLOWED_CATEGORIES);
   const r = db.prepare(`DELETE FROM ad_tags WHERE user_id=? AND category NOT IN (${placeholders})`).run(req.user.id, ...ALLOWED_CATEGORIES);
   res.json({ deleted: r.changes, was: stats.n });
+});
+
+// === 关键词收藏(待跑队列)===
+router.get('/planned-keywords', (req, res) => {
+  const rows = db.prepare(`SELECT * FROM planned_keywords WHERE user_id=? ORDER BY added_at DESC`).all(req.user.id);
+  res.json({ data: rows });
+});
+
+router.post('/planned-keywords', (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (items.length === 0) return res.status(400).json({ error: { code: 'EMPTY' } });
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO planned_keywords (id, user_id, keyword, note, priority, status, added_at)
+    VALUES (?, ?, ?, ?, ?, 'pending', ?)
+  `);
+  const now = Date.now();
+  let added = 0;
+  const txn = db.transaction(() => {
+    for (const it of items) {
+      const kw = String(it.keyword || '').trim();
+      if (!kw) continue;
+      const r = ins.run(`pk_${nanoid(8)}`, req.user.id, kw, it.note || null, it.priority || 'medium', now);
+      if (r.changes > 0) added++;
+    }
+  });
+  txn();
+  res.json({ added });
+});
+
+router.delete('/planned-keywords/:id', (req, res) => {
+  db.prepare('DELETE FROM planned_keywords WHERE id=? AND user_id=?').run(req.params.id, req.user.id);
+  res.json({ ok: true });
 });
 
 // 每关键词的效果聚合(用来决定下一个该深挖哪些关键词)
@@ -455,8 +569,16 @@ router.get('/keywords-analytics', (req, res) => {
   res.json({ data: rows });
 });
 
+// Dashboard 缓存(per-user,5 分钟 TTL)
+const _dashboardCache = new Map();
+const DASHBOARD_TTL_MS = 5 * 60_000;
+
 // Dashboard 聚合(全库,scoped to user)
 router.get('/dashboard', (req, res) => {
+  const cached = _dashboardCache.get(req.user.id);
+  if (cached && Date.now() - cached.ts < DASHBOARD_TTL_MS) {
+    return res.json({ ...cached.data, _cached: true });
+  }
   const adsAll = db.prepare(`SELECT * FROM ads WHERE user_id=?`).all(req.user.id);
   for (const r of adsAll) r._product_handle = productHandleOf(r.link_url);
   const pageStats = buildPageStats(adsAll);
@@ -557,7 +679,7 @@ router.get('/dashboard', (req, res) => {
     .sort((a, b) => b.ad_count - a.ad_count)
     .slice(0, 15);
 
-  res.json({
+  const payload = {
     totals: {
       ads: adsAll.length,
       pages: pageMaxHeat.size,
@@ -579,7 +701,9 @@ router.get('/dashboard', (req, res) => {
     },
     top_pages: topPages,
     top_landings: topLandings,
-  });
+  };
+  _dashboardCache.set(req.user.id, { ts: Date.now(), data: payload });
+  res.json(payload);
 });
 
 router.get('/facets', (req, res) => {

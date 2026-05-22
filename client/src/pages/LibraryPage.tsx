@@ -9,6 +9,7 @@ import {
   deletePreset,
   getFacets,
   deleteAdsBulk,
+  exportAdsMarkdown,
   type LibraryAd,
   type LibraryQuery,
   type Preset,
@@ -16,6 +17,7 @@ import {
 } from '../api/library';
 import LibraryCard, { libraryAdToAd } from '../components/LibraryCard';
 import BulkAnalyzeModal from '../components/BulkAnalyzeModal';
+import AbCompareModal from '../components/AbCompareModal';
 import { useFavorites } from '../hooks/useFavorites';
 import { exportAdsToCsv } from '../utils/export';
 
@@ -84,6 +86,7 @@ export default function LibraryPage() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBulkAnalyze, setShowBulkAnalyze] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);
   const { isFavorite, toggle: toggleFav } = useFavorites();
 
   function toggleSelect(id: string) {
@@ -125,6 +128,14 @@ export default function LibraryPage() {
     const ad_list = ads.filter((a) => selected.has(a.ad_id)).map((a) => libraryAdToAd(a));
     if (ad_list.length === 0) return;
     exportAdsToCsv(ad_list, `library-selected-${ad_list.length}.csv`);
+  }
+  async function bulkExportMarkdown() {
+    if (selected.size === 0) return;
+    try {
+      await exportAdsMarkdown(Array.from(selected));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
   }
 
   const query = useMemo<LibraryQuery>(() => {
@@ -490,7 +501,11 @@ export default function LibraryPage() {
                 <button onClick={() => bulkFavorite(true)} className="px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded text-xs">★ 收藏</button>
                 <button onClick={() => bulkFavorite(false)} className="px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded text-xs">取消收藏</button>
                 <button onClick={() => setShowBulkAnalyze(true)} className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 rounded text-xs font-medium">🧠 批量分析</button>
-                <button onClick={bulkExport} className="px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded text-xs">导出 CSV</button>
+                {selected.size === 2 && (
+                  <button onClick={() => setShowCompare(true)} className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 rounded text-xs font-medium">⚖️ AB 对比</button>
+                )}
+                <button onClick={bulkExport} className="px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded text-xs">CSV</button>
+                <button onClick={bulkExportMarkdown} className="px-2.5 py-1 bg-white/15 hover:bg-white/25 rounded text-xs">📄 报告 MD</button>
                 <button onClick={bulkDelete} className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 rounded text-xs font-medium">删除</button>
               </div>
             </div>
@@ -519,11 +534,13 @@ export default function LibraryPage() {
             </div>
           </div>
           {ads.length === 0 && !loading ? (
-            <div className="bg-white border border-slate-200 rounded-md p-10 text-center text-sm text-slate-500">
-              {hasActiveFilters(state, extraCond)
-                ? '没有符合当前条件的广告。'
-                : '素材库还是空的 — 去「批量任务」页跑一次抓取。'}
-            </div>
+            hasActiveFilters(state, extraCond) ? (
+              <div className="bg-white border border-slate-200 rounded-md p-10 text-center text-sm text-slate-500">
+                没有符合当前条件的广告。
+              </div>
+            ) : (
+              <OnboardingEmpty />
+            )
           ) : view === 'list' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {ads.map((ad) => (
@@ -543,6 +560,12 @@ export default function LibraryPage() {
             <BulkAnalyzeModal
               ads={ads.filter((a) => selected.has(a.ad_id)).map((a) => ({ ad_id: a.ad_id, page_name: a.page_name }))}
               onClose={() => setShowBulkAnalyze(false)}
+            />
+          )}
+          {showCompare && (
+            <AbCompareModal
+              ads={ads.filter((a) => selected.has(a.ad_id))}
+              onClose={() => setShowCompare(false)}
             />
           )}
 
@@ -682,6 +705,49 @@ function PageGroup({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function OnboardingEmpty() {
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-8">
+      <div className="text-center mb-6">
+        <div className="text-3xl mb-2">👋</div>
+        <h3 className="text-lg font-semibold text-slate-900">欢迎使用</h3>
+        <p className="text-sm text-slate-500 mt-1">3 步开始你的第一次广告情报抓取</p>
+      </div>
+      <ol className="space-y-3 max-w-md mx-auto">
+        <li className="flex gap-3">
+          <span className="flex-shrink-0 w-7 h-7 bg-slate-900 text-white rounded-full flex items-center justify-center text-xs font-bold">1</span>
+          <div>
+            <div className="text-sm font-medium text-slate-800">配置 API Keys</div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              去 <a href="/settings" className="text-blue-600 hover:underline">Settings</a> 配 SearchApi.io(抓广告)+ 任一 LLM(打标)。<br />
+              推荐 DeepSeek,国内直连便宜 5 倍。
+            </div>
+          </div>
+        </li>
+        <li className="flex gap-3">
+          <span className="flex-shrink-0 w-7 h-7 bg-slate-900 text-white rounded-full flex items-center justify-center text-xs font-bold">2</span>
+          <div>
+            <div className="text-sm font-medium text-slate-800">跑首个批量任务</div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              去 <a href="/tasks" className="text-blue-600 hover:underline">批量任务</a> 输 2-3 个关键词(如 <code>dog carrier</code>),勾选自动打标 + 抓 Shopify。
+            </div>
+          </div>
+        </li>
+        <li className="flex gap-3">
+          <span className="flex-shrink-0 w-7 h-7 bg-slate-900 text-white rounded-full flex items-center justify-center text-xs font-bold">3</span>
+          <div>
+            <div className="text-sm font-medium text-slate-800">回这里看素材库</div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              按热度排序,点🧠看深度分析。<br />
+              去 <a href="/keywords" className="text-blue-600 hover:underline">关键词分析</a> 让 LLM 建议下一批长尾词。
+            </div>
+          </div>
+        </li>
+      </ol>
     </div>
   );
 }

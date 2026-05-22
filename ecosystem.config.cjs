@@ -28,3 +28,10 @@ module.exports = {
     },
   ],
 };
+
+// 防止 logs 塞满磁盘 —— 部署后在 VPS 一次性配置:
+//   pm2 install pm2-logrotate
+//   pm2 set pm2-logrotate:max_size 10M
+//   pm2 set pm2-logrotate:retain 14
+//   pm2 set pm2-logrotate:compress true
+//   pm2 set pm2-logrotate:rotateInterval '0 0 * * *'

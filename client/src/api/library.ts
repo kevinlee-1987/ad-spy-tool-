@@ -314,6 +314,55 @@ export async function deleteAdsByKeyword(keyword: string): Promise<{ ads_deleted
   return body;
 }
 
+export interface PlannedKeyword {
+  id: string;
+  keyword: string;
+  note: string | null;
+  priority: string;
+  status: string;
+  added_at: number;
+}
+export async function listPlannedKeywords(): Promise<PlannedKeyword[]> {
+  const res = await fetch('/api/library/planned-keywords');
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);
+  return body.data;
+}
+export async function addPlannedKeywords(items: { keyword: string; note?: string; priority?: string }[]): Promise<{ added: number }> {
+  const res = await fetch('/api/library/planned-keywords', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);
+  return body;
+}
+export async function deletePlannedKeyword(id: string): Promise<void> {
+  const res = await fetch(`/api/library/planned-keywords/${id}`, { method: 'DELETE' });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);
+}
+
+export async function exportAdsMarkdown(ad_ids: string[]): Promise<void> {
+  const res = await fetch('/api/library/ads/export-md', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ad_ids }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body?.error?.message || `请求失败 (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ad-spy-report-${Date.now()}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function deleteAdsBulk(ad_ids: string[]): Promise<{ ads_deleted: number; tags_deleted: number }> {
   const res = await fetch('/api/library/ads/delete-bulk', {
     method: 'POST',

@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { currentSource } from '../api/sources';
 import { useI18n } from '../i18n';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useAuth } from '../hooks/useAuth';
+import { getActiveAnnouncements, type Announcement } from '../api/admin';
 
 export default function Layout() {
   const { t } = useI18n();
@@ -10,6 +12,23 @@ export default function Layout() {
   const hasToken = source.hasToken();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('ad_spy.dismissed_ann') || '[]')));
+
+  useEffect(() => {
+    if (!user) return;
+    getActiveAnnouncements().then(setAnnouncements).catch(() => {});
+    const t = setInterval(() => getActiveAnnouncements().then(setAnnouncements).catch(() => {}), 5 * 60_000);
+    return () => clearInterval(t);
+  }, [user]);
+
+  function dismiss(id: string) {
+    const next = new Set(dismissed); next.add(id);
+    setDismissed(next);
+    localStorage.setItem('ad_spy.dismissed_ann', JSON.stringify(Array.from(next)));
+  }
+  const visibleAnnouncements = announcements.filter((a) => !dismissed.has(a.id));
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 px-3 py-2 rounded-md text-sm transition ${
@@ -20,7 +39,21 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen flex bg-slate-50">
-      <aside className="w-60 bg-slate-900 text-slate-300 flex flex-col flex-shrink-0">
+      {/* 移动端顶栏 + 汉堡按钮 */}
+      <div className="md:hidden fixed top-0 inset-x-0 h-12 bg-slate-900 text-white flex items-center px-4 z-30 border-b border-slate-800">
+        <button onClick={() => setSidebarOpen(true)} className="text-2xl">☰</button>
+        <span className="ml-3 font-semibold">{t('app.title')}</span>
+      </div>
+      {/* 移动端遮罩 */}
+      {sidebarOpen && (
+        <div className="md:hidden fixed inset-0 bg-black/50 z-40" onClick={() => setSidebarOpen(false)} />
+      )}
+      <aside
+        onClick={() => setSidebarOpen(false)}
+        className={`w-60 bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 fixed md:relative inset-y-0 left-0 z-50 transition-transform ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
         <div className="px-5 py-5 border-b border-slate-800">
           <div className="text-white font-semibold text-base tracking-tight">{t('app.title')}</div>
           <div className="text-[11px] text-slate-500 mt-0.5 uppercase tracking-wider">
@@ -99,7 +132,7 @@ export default function Layout() {
                 {user.role === 'admin' && <span className="ml-1 text-amber-400">admin</span>}
               </div>
               <button
-                onClick={async () => { await logout(); navigate('/login'); }}
+                onClick={async () => { if (!confirm('确定退出登录?')) return; await logout(); navigate('/login'); }}
                 className="mt-1 text-[11px] text-slate-400 hover:text-white"
               >
                 退出登录
@@ -109,8 +142,25 @@ export default function Layout() {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <main className="flex-1 p-6 overflow-x-hidden">
+      <div className="flex-1 flex flex-col min-w-0 pt-12 md:pt-0">
+        {visibleAnnouncements.length > 0 && (
+          <div>
+            {visibleAnnouncements.map((a) => (
+              <div
+                key={a.id}
+                className={`px-4 py-2 text-sm flex items-center gap-2 border-b ${
+                  a.level === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : a.level === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+                }`}
+              >
+                <span className="flex-1">{a.message}</span>
+                <button onClick={() => dismiss(a.id)} className="text-xs opacity-70 hover:opacity-100">关闭</button>
+              </div>
+            ))}
+          </div>
+        )}
+        <main className="flex-1 p-4 md:p-6 overflow-x-hidden">
           <Outlet />
         </main>
       </div>

@@ -39,3 +39,41 @@ export const createInvite = (note?: string) =>
   api<{ code: string; created_at: number; note: string | null }>('/api/admin/invites', { method: 'POST', body: JSON.stringify({ note }) });
 export const deleteInvite = (code: string) =>
   api<{ ok: boolean }>(`/api/admin/invites/${code}`, { method: 'DELETE' });
+
+export interface Announcement {
+  id: string;
+  message: string;
+  level: 'info' | 'warning' | 'success';
+  active: number;
+  created_at: number;
+}
+
+export interface ErrorLog {
+  id: number;
+  user_email: string | null;
+  message: string;
+  stack: string | null;
+  url: string | null;
+  method: string | null;
+  status: number;
+  created_at: number;
+}
+
+export const listAnnouncements = () => api<{ data: Announcement[] }>('/api/admin/announcements').then((r) => r.data);
+export const createAnnouncement = (message: string, level: 'info' | 'warning' | 'success' = 'info') =>
+  api<{ id: string }>('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ message, level }) });
+export const setAnnouncementActive = (id: string, active: boolean) =>
+  api<{ ok: boolean }>(`/api/admin/announcements/${id}/active`, { method: 'PUT', body: JSON.stringify({ active }) });
+export const deleteAnnouncement = (id: string) =>
+  api<{ ok: boolean }>(`/api/admin/announcements/${id}`, { method: 'DELETE' });
+
+export const listErrors = () => api<{ data: ErrorLog[] }>('/api/admin/errors').then((r) => r.data);
+export const clearOldErrors = () => api<{ deleted: number }>('/api/admin/errors', { method: 'DELETE' });
+
+// 全用户都能用的:拉当前活跃公告
+export async function getActiveAnnouncements(): Promise<Announcement[]> {
+  const res = await fetch('/api/settings/announcements/active');
+  if (!res.ok) return [];
+  const body = await res.json();
+  return body.data || [];
+}

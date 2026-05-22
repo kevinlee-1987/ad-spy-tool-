@@ -64,6 +64,10 @@ export default function TasksPage() {
 
   useEffect(() => {
     refresh();
+    // 第一次进 Tasks 页时请求一次通知权限(默默,不打扰)
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
   }, []);
 
   // 自动给"running/pending"任务挂 SSE,完成后自动断开
@@ -88,6 +92,16 @@ export default function TasksPage() {
               ),
             );
             if (p.status === 'done' || p.status === 'failed') {
+              // 浏览器通知
+              try {
+                if ('Notification' in window && Notification.permission === 'granted') {
+                  const t = tasks.find((x) => x.id === p.id);
+                  new Notification(`任务 ${p.status === 'done' ? '完成' : '失败'}`, {
+                    body: `${t?.name || p.id} · 抓取 ${p.ads_count} 条`,
+                    icon: '/favicon.ico',
+                  });
+                }
+              } catch {}
               streamRef.current[p.id]?.();
               delete streamRef.current[p.id];
             }
