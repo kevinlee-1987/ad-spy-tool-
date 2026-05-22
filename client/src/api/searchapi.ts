@@ -1,16 +1,10 @@
 import type { AdSearchParams, AdSearchResponse, ApiError } from '../types/ad';
 import { normalizeSearchApiAd } from '../utils/normalize';
 
+// 历史 localStorage key 残留 — 仅用于兼容旧代码引用;新版 key 已迁服务器存储
 export const SEARCHAPI_KEY_STORAGE = 'ad_spy_tool.searchapi_key';
-
-export function getSearchApiKey(): string {
-  return localStorage.getItem(SEARCHAPI_KEY_STORAGE) || '';
-}
-
-export function setSearchApiKey(key: string) {
-  if (key) localStorage.setItem(SEARCHAPI_KEY_STORAGE, key);
-  else localStorage.removeItem(SEARCHAPI_KEY_STORAGE);
-}
+export function getSearchApiKey(): string { return ''; }
+export function setSearchApiKey(_key: string) { /* no-op */ }
 
 function mapMediaType(m?: AdSearchParams['media_type']): string | undefined {
   if (!m || m === 'ALL') return undefined;
@@ -26,11 +20,8 @@ interface SearchApiResponse {
 }
 
 export async function searchAds(params: AdSearchParams): Promise<AdSearchResponse> {
-  const key = getSearchApiKey();
-  if (!key) throw new Error('请先在 Settings 页面填入 SearchApi.io API Key');
-
+  // api_key 由服务器从 user_settings 读,前端不再传
   const qs = new URLSearchParams();
-  qs.set('api_key', key);
   if (params.search_terms) qs.set('q', params.search_terms);
   if (params.search_page_ids) qs.set('page_id', params.search_page_ids);
 

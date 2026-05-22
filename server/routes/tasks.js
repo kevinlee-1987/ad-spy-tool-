@@ -5,6 +5,7 @@ import { taskQueue, bus, TASK_EVT, LOG_EVT, registerAbort, abortTask, clearAbort
 import { runSearchTask } from '../workers/searchWorker.js';
 import { tagTaskAds } from '../workers/llmTagger.js';
 import { scrapeTaskLandings, domainOf } from '../workers/shopifyWorker.js';
+import { getUserKey, getUserLLM } from './settings.js';
 
 const router = Router();
 
@@ -17,23 +18,25 @@ router.post('/', (req, res) => {
     active_status = 'ACTIVE',
     media_type = 'ALL',
     per_keyword_limit = 60,
-    api_key,
+    api_key: bodyApiKey,
     auto_tag = false,
-    llm_provider = 'gemini',
-    llm_key,
-    gemini_key,  // 向下兼容旧前端
+    llm_provider,
+    llm_key: bodyLlmKey,
+    gemini_key,
     auto_scrape_landing = false,
   } = req.body || {};
 
-  const effectiveLlmKey = llm_key || gemini_key;
+  // 优先 user_settings,body 传的当兜底(支持旧前端 / 调试)
+  const apiKey = getUserKey(req.user.id, 'searchapi_key') || bodyApiKey;
+  const llm = auto_tag ? (getUserLLM(req.user.id, llm_provider) || (bodyLlmKey || gemini_key ? { provider: llm_provider || 'gemini', key: bodyLlmKey || gemini_key } : null)) : null;
 
-  if (!api_key) {
-    return res.status(400).json({ error: { code: 'MISSING_KEY', message: '缺少 api_key' } });
+  if (!apiKey) {
+    return res.status(400).json({ error: { code: 'MISSING_KEY', message: '请先在 Settings 配 SearchApi.io API Key' } });
   }
-  if (auto_tag && !effectiveLlmKey) {
-    return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: `勾选自动打标需要 ${llm_provider} Key` } });
+  if (auto_tag && !llm) {
+    return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '勾选自动打标需要先在 Settings 配任一 LLM Key' } });
   }
-  console.log(`[POST /api/tasks] keywords=${(keywords || []).length} auto_tag=${auto_tag} provider=${llm_provider} key_len=${effectiveLlmKey ? String(effectiveLlmKey).length : 0}`);
+  console.log(`[POST /api/tasks] user=${req.user.email} keywords=${(keywords || []).length} auto_tag=${auto_tag} llm=${llm?.provider || '-'}`);
   const kwList = Array.isArray(keywords)
     ? keywords.map((s) => String(s).trim()).filter(Boolean)
     : [];
@@ -65,10 +68,10 @@ router.post('/', (req, res) => {
   registerAbort(id);
   taskQueue.add(async () => {
     try {
-      await runSearchTask(id, api_key);
+      await runSearchTask(id, apiKey);
       if (isAborted(id)) throw new Error('aborted');
-      if (auto_tag && effectiveLlmKey) {
-        await tagTaskAds({ taskId: id, provider: llm_provider, apiKey: effectiveLlmKey, onlyMissing: true });
+      if (auto_tag && llm) {
+        await tagTaskAds({ taskId: id, provider: llm.provider, apiKey: llm.key, onlyMissing: true });
         if (isAborted(id)) throw new Error('aborted');
       }
       if (auto_scrape_landing) {
@@ -166,17 +169,17 @@ router.delete('/:id', async (req, res) => {
 
 // 对已存在任务重新/补充打标
 router.post('/:id/retag', (req, res) => {
-  const { llm_provider = 'gemini', llm_key, gemini_key, only_missing = true } = req.body || {};
-  const apiKey = llm_key || gemini_key;
-  if (!apiKey) {
-    return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: `缺少 ${llm_provider} key` } });
+  const { llm_provider, llm_key: bodyKey, gemini_key, only_missing = true } = req.body || {};
+  const llm = getUserLLM(req.user.id, llm_provider) || ((bodyKey || gemini_key) ? { provider: llm_provider || 'gemini', key: bodyKey || gemini_key } : null);
+  if (!llm) {
+    return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '请先在 Settings 配任一 LLM Key' } });
   }
   const exists = db.prepare('SELECT id FROM tasks WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
   if (!exists) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'task not found' } });
 
   taskQueue.add(async () => {
     try {
-      await tagTaskAds({ taskId: req.params.id, provider: llm_provider, apiKey, onlyMissing: !!only_missing });
+      await tagTaskAds({ taskId: req.params.id, provider: llm.provider, apiKey: llm.key, onlyMissing: !!only_missing });
     } catch (e) {
       const { bus: b, LOG_EVT: L } = await import('../queue.js');
       b.emit(L, { id: req.params.id, msg: `retag 失败: ${e.message}`, level: 'error', ts: Date.now() });

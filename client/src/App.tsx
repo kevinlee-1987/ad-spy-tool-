@@ -10,6 +10,7 @@ import FavoritesPage from './pages/FavoritesPage';
 import SettingsPage from './pages/SettingsPage';
 import LoginPage from './pages/LoginPage';
 import { AuthProvider, useAuth } from './hooks/useAuth';
+import { SettingsProvider } from './hooks/useSettings';
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -46,11 +47,13 @@ function ProtectedRoutes() {
 export default function App() {
   return (
     <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<LoginPage mode="login" />} />
-        <Route path="/signup" element={<LoginPage mode="signup" />} />
-        <Route path="/*" element={<ProtectedRoutes />} />
-      </Routes>
+      <SettingsProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage mode="login" />} />
+          <Route path="/signup" element={<LoginPage mode="signup" />} />
+          <Route path="/*" element={<ProtectedRoutes />} />
+        </Routes>
+      </SettingsProvider>
     </AuthProvider>
   );
 }

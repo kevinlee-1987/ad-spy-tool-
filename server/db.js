@@ -152,6 +152,17 @@ CREATE TABLE IF NOT EXISTS landing_snapshots (
   products_state  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_snap_domain_time ON landing_snapshots(domain, captured_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id              TEXT PRIMARY KEY,
+  searchapi_key        TEXT,
+  gemini_key           TEXT,
+  openai_key           TEXT,
+  deepseek_key         TEXT,
+  default_llm_provider TEXT DEFAULT 'gemini',
+  updated_at           INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 `);
 
 // 所有表已就绪 → 跑 ALTER ADD COLUMN 增量迁移(给已有表补字段)

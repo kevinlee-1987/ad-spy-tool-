@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import SearchBar from '../components/SearchBar';
 import { createTask } from '../api/tasks';
-import { getSearchApiKey } from '../api/searchapi';
+import { useSettings } from '../hooks/useSettings';
 import FilterPanel, { type LandingFilter } from '../components/FilterPanel';
 import AdCard from '../components/AdCard';
 import AdvertiserGroup from '../components/AdvertiserGroup';
@@ -35,11 +35,12 @@ export default function SearchPage() {
   const hasToken = source.hasToken();
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
+  const { hasSearchApi } = useSettings();
 
   async function saveAsTask() {
     if (!keyword.trim()) return;
-    if (!getSearchApiKey()) {
-      alert('需要 SearchApi.io API Key');
+    if (!hasSearchApi) {
+      alert('请先在 Settings 配 SearchApi.io API Key');
       return;
     }
     if (!confirm(`把「${keyword}」+ 当前筛选保存为任务入库?\n会用 SearchApi.io 重抓 60 条 + 自动打标 + 抓 Shopify 销量。`)) return;

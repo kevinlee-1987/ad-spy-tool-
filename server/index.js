@@ -12,6 +12,7 @@ import tasksRouter from './routes/tasks.js';
 import libraryRouter from './routes/library.js';
 import llmRouter from './routes/llm.js';
 import landingsRouter from './routes/landings.js';
+import settingsRouter from './routes/settings.js';
 import './db.js';
 import { startScheduler } from './workers/snapshotter.js';
 import authRouter, { sessionMiddleware, loadUser, requireAuth } from './auth.js';
@@ -80,6 +81,7 @@ app.use('/api/tasks', requireAuth, tasksRouter);
 app.use('/api/library', requireAuth, libraryRouter);
 app.use('/api/llm', requireAuth, llmRouter);
 app.use('/api/landings', requireAuth, landingsRouter);
+app.use('/api/settings', requireAuth, settingsRouter);
 
 // 生产模式:Express 同时服务 client/dist/ 静态文件 + SPA fallback
 // (开发用 Vite dev 时,client/dist/ 不存在,这块自动 noop)

@@ -6,6 +6,7 @@ import { computeHeat, buildPageStats } from '../heatScore.js';
 import { ALLOWED_CATEGORIES } from '../llm/prompts.js';
 import { analyzeAd, getCachedAnalysis } from '../workers/analyzer.js';
 import { suggestKeywords } from '../workers/keywordSuggester.js';
+import { getUserLLM } from './settings.js';
 
 const router = Router();
 
@@ -283,9 +284,10 @@ router.delete('/presets/:id', (req, res) => {
 // LLM 关键词建议(基于库里高分广告)
 router.post('/keyword-suggestions', async (req, res, next) => {
   try {
-    const { llm_provider = 'gemini', llm_key } = req.body || {};
-    if (!llm_key) return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '缺少 llm_key' } });
-    const r = await suggestKeywords({ provider: llm_provider, apiKey: llm_key, userId: req.user.id });
+    const { llm_provider, llm_key: bodyKey } = req.body || {};
+    const llm = getUserLLM(req.user.id, llm_provider) || (bodyKey ? { provider: llm_provider || 'gemini', key: bodyKey } : null);
+    if (!llm) return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '请先在 Settings 配任一 LLM Key' } });
+    const r = await suggestKeywords({ provider: llm.provider, apiKey: llm.key, userId: req.user.id });
     res.json(r);
   } catch (e) {
     next(e);
@@ -308,9 +310,10 @@ router.get('/ads/:id/analysis', (req, res) => {
 router.post('/ads/:id/analyze', async (req, res, next) => {
   try {
     if (!adBelongsToUser(req.params.id, req.user.id)) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
-    const { llm_provider = 'gemini', llm_key, force = false } = req.body || {};
-    if (!llm_key) return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '缺少 llm_key' } });
-    const r = await analyzeAd({ adId: req.params.id, provider: llm_provider, apiKey: llm_key, force });
+    const { llm_provider, llm_key: bodyKey, force = false } = req.body || {};
+    const llm = getUserLLM(req.user.id, llm_provider) || (bodyKey ? { provider: llm_provider || 'gemini', key: bodyKey } : null);
+    if (!llm) return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '请先在 Settings 配任一 LLM Key' } });
+    const r = await analyzeAd({ adId: req.params.id, provider: llm.provider, apiKey: llm.key, force });
     res.json(r);
   } catch (e) {
     if (e.message === 'ad not found') return res.status(404).json({ error: { code: 'NOT_FOUND', message: e.message } });

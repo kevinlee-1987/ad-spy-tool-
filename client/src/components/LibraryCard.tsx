@@ -3,7 +3,6 @@ import type { LibraryAd } from '../api/library';
 import { retagTask } from '../api/library';
 import type { Ad } from '../types/ad';
 import { useFavorites } from '../hooks/useFavorites';
-import { getActiveLLM } from '../api/llm';
 import AdAnalysisModal from './AdAnalysisModal';
 import LandingTrendsModal from './LandingTrendsModal';
 
@@ -280,10 +279,6 @@ function RetagButton({ adTaskId }: { adTaskId: string | null }) {
     return <span className="text-[10px] text-slate-400">(无 task,无法打标)</span>;
   }
   async function handle() {
-    if (!getActiveLLM()) {
-      alert('请先在 Settings 配置任一 LLM(Gemini / OpenAI / DeepSeek)');
-      return;
-    }
     if (!adTaskId) return;
     setSubmitting(true);
     try {

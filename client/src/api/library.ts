@@ -1,5 +1,5 @@
 // 注意:这是新的"素材库"API,跟现有的 ./adLibrary.ts(Meta Graph 包装)不同
-import { getActiveLLM } from './llm';
+// keys 由服务器从 user_settings 读取,前端不再传
 
 export interface LibraryAd {
   ad_id: string;
@@ -282,13 +282,10 @@ export interface KeywordSuggestionsResult {
 }
 
 export async function suggestKeywords(): Promise<KeywordSuggestionsResult> {
-  const { getActiveLLM: getLLM } = await import('./llm');
-  const active = getLLM();
-  if (!active) throw new Error('请先在 Settings 配置任一 LLM');
   const res = await fetch('/api/library/keyword-suggestions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ llm_provider: active.provider, llm_key: active.key }),
+    body: JSON.stringify({}),
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);
@@ -296,13 +293,10 @@ export async function suggestKeywords(): Promise<KeywordSuggestionsResult> {
 }
 
 export async function analyzeAd(adId: string, opts: { force?: boolean } = {}): Promise<AdAnalysisResult> {
-  const { getActiveLLM: getLLM } = await import('./llm');
-  const active = getLLM();
-  if (!active) throw new Error('请先在 Settings 配置任一 LLM');
   const res = await fetch(`/api/library/ads/${adId}/analyze`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ llm_provider: active.provider, llm_key: active.key, force: !!opts.force }),
+    body: JSON.stringify({ force: !!opts.force }),
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);
@@ -339,16 +333,10 @@ export async function cleanupDivergentTags(): Promise<{ deleted: number; was: nu
 }
 
 export async function retagTask(taskId: string, opts: { only_missing?: boolean } = {}): Promise<void> {
-  const active = getActiveLLM();
-  if (!active) throw new Error('请先在 Settings 配置任一 LLM(Gemini/OpenAI/DeepSeek)');
   const res = await fetch(`/api/tasks/${taskId}/retag`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      llm_provider: active.provider,
-      llm_key: active.key,
-      only_missing: opts.only_missing ?? true,
-    }),
+    body: JSON.stringify({ only_missing: opts.only_missing ?? true }),
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);

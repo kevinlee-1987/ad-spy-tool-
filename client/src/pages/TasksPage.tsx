@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import { COUNTRIES } from '../utils/countries';
-import { getSearchApiKey } from '../api/searchapi';
-import { getActiveLLM, getDefaultProvider, PROVIDERS } from '../api/llm';
+import { PROVIDERS } from '../api/llm';
+import { useSettings } from '../hooks/useSettings';
 import { retagTask, scrapeLandings } from '../api/library';
 import {
   createTask,
@@ -26,8 +26,9 @@ const PROVIDER_LABEL: Record<string, string> = Object.fromEntries(PROVIDERS.map(
 const PROVIDER_COST: Record<string, number> = { gemini: 0.0001, openai: 0.00015, deepseek: 0.00002 };
 
 export default function TasksPage() {
-  const hasKey = !!getSearchApiKey();
-  const defaultProvider = getDefaultProvider();
+  const { hasSearchApi, activeProvider } = useSettings();
+  const hasKey = hasSearchApi;
+  const defaultProvider = activeProvider || 'gemini';
   const providerLabel = PROVIDER_LABEL[defaultProvider] || defaultProvider;
   const providerCost = PROVIDER_COST[defaultProvider] || 0.0001;
 
@@ -370,7 +371,8 @@ function TaskRow({
   const [retagging, setRetagging] = useState(false);
   const [scraping, setScraping] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const providerLabel = PROVIDER_LABEL[getDefaultProvider()] || getDefaultProvider();
+  const { activeProvider } = useSettings();
+  const providerLabel = PROVIDER_LABEL[activeProvider || 'gemini'] || activeProvider || 'gemini';
 
   async function handleDelete() {
     if (!confirm(`确定删除任务「${task.name}」?\n这会同时删除该任务下抓到的所有广告和打标(${task.ads_count} 条)。\n落地页 (landing_pages) 数据保留(其他任务可能也用到)。`)) return;
@@ -385,10 +387,8 @@ function TaskRow({
   }
 
   async function handleRetag(onlyMissing: boolean) {
-    if (!getActiveLLM()) {
-      alert('请先在 Settings 配置任一 LLM(Gemini / OpenAI / DeepSeek)');
-      return;
-    }
+    // 后端会按 user_settings 判断是否有 LLM key,出错时弹友好信息
+
     setRetagging(true);
     try {
       await retagTask(task.id, { only_missing: onlyMissing });

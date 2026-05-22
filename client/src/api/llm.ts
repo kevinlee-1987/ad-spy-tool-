@@ -6,52 +6,15 @@ export const PROVIDERS: { id: LlmProvider; label: string; model: string; signupU
   { id: 'deepseek', label: 'DeepSeek', model: 'deepseek-chat',    signupUrl: 'https://platform.deepseek.com/api_keys', costHint: '$0.00002/条 · 国内直连 · 中文强' },
 ];
 
-const STORAGE_KEYS: Record<LlmProvider, string> = {
-  gemini: 'ad_spy_tool.gemini_key',
-  openai: 'ad_spy_tool.openai_key',
-  deepseek: 'ad_spy_tool.deepseek_key',
-};
-
-const DEFAULT_STORAGE = 'ad_spy_tool.llm_provider';
-
-export function getKey(provider: LlmProvider): string {
-  return localStorage.getItem(STORAGE_KEYS[provider]) || '';
-}
-
-export function setKey(provider: LlmProvider, key: string) {
-  const k = key.trim();
-  if (k) localStorage.setItem(STORAGE_KEYS[provider], k);
-  else localStorage.removeItem(STORAGE_KEYS[provider]);
-}
-
-export function getDefaultProvider(): LlmProvider {
-  const v = localStorage.getItem(DEFAULT_STORAGE);
-  if (v === 'openai' || v === 'deepseek' || v === 'gemini') return v;
-  // 自动选第一个已配 key 的 provider
-  for (const p of PROVIDERS) {
-    if (getKey(p.id)) return p.id;
-  }
-  return 'gemini';
-}
-
-export function setDefaultProvider(p: LlmProvider) {
-  localStorage.setItem(DEFAULT_STORAGE, p);
-}
-
-// 取默认 provider + 它的 key(如果没 key 会用 fallback 顺序找一个有 key 的)
-export function getActiveLLM(): { provider: LlmProvider; key: string } | null {
-  const pref = getDefaultProvider();
-  if (getKey(pref)) return { provider: pref, key: getKey(pref) };
-  for (const p of PROVIDERS) {
-    if (getKey(p.id)) return { provider: p.id, key: getKey(p.id) };
-  }
-  return null;
-}
-
-// 兼容旧名字
-export const GEMINI_KEY_STORAGE = STORAGE_KEYS.gemini;
-export const getGeminiKey = () => getKey('gemini');
-export const setGeminiKey = (k: string) => setKey('gemini', k);
+// 历史的 localStorage key — 仅留导出以避免老引用编译报错。新版用 useSettings hook + 服务器存储。
+export const GEMINI_KEY_STORAGE = 'ad_spy_tool.gemini_key';
+export function getKey(_p: LlmProvider): string { return ''; }
+export function setKey(_p: LlmProvider, _k: string) { /* no-op */ }
+export function getDefaultProvider(): LlmProvider { return 'gemini'; }
+export function setDefaultProvider(_p: LlmProvider) { /* no-op */ }
+export function getActiveLLM(): { provider: LlmProvider; key: string } | null { return null; }
+export const getGeminiKey = () => '';
+export const setGeminiKey = (_k: string) => { /* no-op */ };
 
 export async function testLLM(provider: LlmProvider, api_key: string): Promise<{ ok: boolean; model?: string; error?: string }> {
   const res = await fetch('/api/llm/test', {

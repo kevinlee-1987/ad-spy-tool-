@@ -1,5 +1,4 @@
-import { getSearchApiKey } from './searchapi';
-import { getActiveLLM } from './llm';
+// keys 已经由服务器从 user_settings 读取,前端不再传
 
 export interface Task {
   id: string;
@@ -56,20 +55,10 @@ export interface CreateTaskInput {
 }
 
 export async function createTask(input: CreateTaskInput): Promise<Task> {
-  const api_key = getSearchApiKey();
-  if (!api_key) throw new Error('请先在 Settings 配置 SearchApi.io API Key');
-  let llm_provider: string | undefined;
-  let llm_key: string | undefined;
-  if (input.auto_tag) {
-    const active = getActiveLLM();
-    if (!active) throw new Error('勾选自动打标需要先在 Settings 配置任一 LLM(Gemini/OpenAI/DeepSeek)');
-    llm_provider = active.provider;
-    llm_key = active.key;
-  }
   const res = await fetch('/api/tasks', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...input, api_key, llm_provider, llm_key }),
+    body: JSON.stringify(input),
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error?.message || `请求失败 (${res.status})`);

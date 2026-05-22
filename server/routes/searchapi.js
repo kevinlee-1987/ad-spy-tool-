@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { getUserKey } from './settings.js';
 
 const router = Router();
 const SEARCHAPI_BASE = process.env.SEARCHAPI_BASE || 'https://www.searchapi.io/api/v1/search';
@@ -22,7 +23,9 @@ const searchApiLimiter = rateLimit({
 // 前端可传 q / page_id / country / active_status / media_type / platforms / start_date / end_date / sort_by / next_page_token / api_key
 router.get('/ads', searchApiLimiter, async (req, res, next) => {
   try {
-    const { api_key, engine, ...rest } = req.query;
+    const { api_key: queryApiKey, engine, ...rest } = req.query;
+    // 优先 user_settings,query 兜底
+    const api_key = (req.user && getUserKey(req.user.id, 'searchapi_key')) || queryApiKey;
     if (!api_key) {
       return res.status(400).json({
         error: { code: 'MISSING_KEY', message: '请在 Settings 页面填入 SearchApi.io API Key' },
