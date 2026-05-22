@@ -23,11 +23,11 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   return body;
 }
 
-export async function signup(email: string, password: string, name?: string): Promise<AuthUser> {
+export async function signup(email: string, password: string, name?: string, inviteCode?: string): Promise<AuthUser> {
   const res = await fetch('/api/auth/signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, name }),
+    body: JSON.stringify({ email, password, name, invite_code: inviteCode }),
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error?.message || `注册失败 (${res.status})`);

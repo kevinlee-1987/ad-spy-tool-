@@ -163,6 +163,18 @@ CREATE TABLE IF NOT EXISTS user_settings (
   updated_at           INTEGER NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS invite_codes (
+  code         TEXT PRIMARY KEY,
+  created_by   TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  used_by      TEXT,
+  used_at      INTEGER,
+  note         TEXT,
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (used_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_invite_unused ON invite_codes(used_by) WHERE used_by IS NULL;
 `);
 
 // 所有表已就绪 → 跑 ALTER ADD COLUMN 增量迁移(给已有表补字段)

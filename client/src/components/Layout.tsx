@@ -82,6 +82,12 @@ export default function Layout() {
             </span>
             <LanguageSwitcher />
           </div>
+          {user?.role === 'admin' && (
+            <NavLink to="/admin" className={linkClass}>
+              <Icon kind="user" />
+              账号管理
+            </NavLink>
+          )}
           <NavLink to="/settings" className={linkClass}>
             <Icon kind="settings" />
             {t('nav.settings')}

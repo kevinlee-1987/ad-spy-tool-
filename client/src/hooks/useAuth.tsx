@@ -5,7 +5,7 @@ interface AuthCtx {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, name?: string) => Promise<void>;
+  signup: (email: string, password: string, name?: string, inviteCode?: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -33,8 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const u = await apiLogin(email, password);
     setUser(u);
   }, []);
-  const signup = useCallback(async (email: string, password: string, name?: string) => {
-    const u = await apiSignup(email, password, name);
+  const signup = useCallback(async (email: string, password: string, name?: string, inviteCode?: string) => {
+    const u = await apiSignup(email, password, name, inviteCode);
     setUser(u);
   }, []);
   const logout = useCallback(async () => {

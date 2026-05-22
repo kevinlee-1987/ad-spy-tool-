@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
   const { login, signup } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const redirectTo = (location.state as { from?: string } | null)?.from || '/';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [inviteCode, setInviteCode] = useState(searchParams.get('code') || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +22,7 @@ export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
     setError(null);
     try {
       if (mode === 'login') await login(email, password);
-      else await signup(email, password, name || undefined);
+      else await signup(email, password, name || undefined, inviteCode.trim() || undefined);
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -36,20 +38,31 @@ export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-8 w-full max-w-sm">
         <h1 className="text-lg font-semibold text-slate-900 mb-1">Ad Spy Tool</h1>
         <p className="text-xs text-slate-500 mb-6">
-          {isLogin ? '登录到你的库' : '创建你的账号(首个注册自动成为 admin 并继承现有数据)'}
+          {isLogin ? '登录到你的库' : '创建账号(需要管理员邀请码;首个注册者自动成为 admin)'}
         </p>
 
         <form onSubmit={onSubmit} className="space-y-3">
           {!isLogin && (
-            <Field label="昵称(可选)">
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
-                placeholder="留空用邮箱前缀"
-              />
-            </Field>
+            <>
+              <Field label="邀请码(首个注册可留空)">
+                <input
+                  type="text"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded text-sm font-mono uppercase"
+                  placeholder="向管理员索取"
+                />
+              </Field>
+              <Field label="昵称(可选)">
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+                  placeholder="留空用邮箱前缀"
+                />
+              </Field>
+            </>
           )}
           <Field label="邮箱">
             <input

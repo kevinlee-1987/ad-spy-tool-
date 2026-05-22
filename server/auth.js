@@ -67,6 +67,12 @@ export function requireAuth(req, res, next) {
   next();
 }
 
+export function requireAdmin(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: '请先登录' } });
+  if (req.user.role !== 'admin') return res.status(403).json({ error: { code: 'FORBIDDEN', message: '需要 admin 权限' } });
+  next();
+}
+
 const router = Router();
 
 // 防爆破:5 次/分钟,按 IP
@@ -82,6 +88,7 @@ router.post('/signup', authLimiter, async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
   const name = String(req.body?.name || '').trim() || email.split('@')[0];
+  const inviteCode = String(req.body?.invite_code || '').trim();
 
   if (!email || !email.includes('@')) return res.status(400).json({ error: { code: 'BAD_EMAIL', message: '邮箱格式不对' } });
   if (password.length < 6) return res.status(400).json({ error: { code: 'BAD_PASSWORD', message: '密码至少 6 位' } });
@@ -89,26 +96,39 @@ router.post('/signup', authLimiter, async (req, res) => {
   const exists = db.prepare('SELECT id FROM users WHERE email=?').get(email);
   if (exists) return res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: '邮箱已注册' } });
 
+  const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  const isFirstUser = userCount === 0;
+
+  // 第一个用户跳过邀请码;否则必须有效未用
+  let invite = null;
+  if (!isFirstUser) {
+    if (!inviteCode) {
+      return res.status(403).json({ error: { code: 'NEED_INVITE', message: '不开放公开注册,请向管理员索取邀请码' } });
+    }
+    invite = db.prepare('SELECT * FROM invite_codes WHERE code=?').get(inviteCode);
+    if (!invite) return res.status(403).json({ error: { code: 'BAD_INVITE', message: '邀请码无效' } });
+    if (invite.used_by) return res.status(403).json({ error: { code: 'INVITE_USED', message: '邀请码已被使用' } });
+  }
+
   const id = `u_${nanoid(10)}`;
   const hash = await bcrypt.hash(password, 10);
   const now = Date.now();
-
-  // 第一个用户自动 admin
-  const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-  const role = userCount === 0 ? 'admin' : 'user';
+  const role = isFirstUser ? 'admin' : 'user';
 
   db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
     .run(id, email, hash, name, role, now);
 
-  // 第一个 admin:把所有 orphan(user_id IS NULL)数据归他名下
-  if (role === 'admin') {
+  if (isFirstUser) {
     const tables = ['tasks', 'ads', 'ad_tags', 'ad_analyses', 'filter_presets'];
     for (const t of tables) {
       db.prepare(`UPDATE ${t} SET user_id=? WHERE user_id IS NULL`).run(id);
     }
   } else {
-    // 新用户 seed 4 个内置预设(admin 已经从 orphan 继承了原始 seed)
     seedBuiltinPresets(id);
+    // 标记邀请码已用
+    if (invite) {
+      db.prepare('UPDATE invite_codes SET used_by=?, used_at=? WHERE code=?').run(id, now, inviteCode);
+    }
   }
 
   req.session.userId = id;
