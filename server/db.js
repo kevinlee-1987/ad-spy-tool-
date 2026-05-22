@@ -115,9 +115,7 @@ function addColumnIfMissing(table, col, type) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
   }
 }
-addColumnIfMissing('landing_pages', 'newest_product_at', 'TEXT'); // ISO date 字符串
-addColumnIfMissing('landing_pages', 'products_map', 'TEXT');      // JSON: { handle: published_at_iso }
-
+// 先把所有表都建出来,再做 addColumnIfMissing 增量迁移(否则新库会因表不存在崩)
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id            TEXT PRIMARY KEY,
@@ -127,27 +125,7 @@ CREATE TABLE IF NOT EXISTS users (
   role          TEXT NOT NULL DEFAULT 'user',  -- 'admin' (first user) | 'user'
   created_at    INTEGER NOT NULL
 );
-`);
 
-// 给业务表加 user_id(用户私有数据);landing_pages / landing_snapshots 不加(共享公共数据,省成本)
-addColumnIfMissing('tasks', 'user_id', 'TEXT');
-addColumnIfMissing('ads', 'user_id', 'TEXT');
-addColumnIfMissing('ad_tags', 'user_id', 'TEXT');
-addColumnIfMissing('ad_analyses', 'user_id', 'TEXT');
-addColumnIfMissing('filter_presets', 'user_id', 'TEXT');
-
-db.exec(`
-CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id);
-CREATE INDEX IF NOT EXISTS idx_ads_user ON ads(user_id);
-CREATE INDEX IF NOT EXISTS idx_tags_user ON ad_tags(user_id);
-CREATE INDEX IF NOT EXISTS idx_analyses_user ON ad_analyses(user_id);
-CREATE INDEX IF NOT EXISTS idx_presets_user ON filter_presets(user_id);
-`);
-
-// 迁移:把现有 user_id NULL 的数据归到第一个注册用户名下(在 auth.js 第一次注册时执行)
-// 这里不动数据;等第一个 admin 注册时 ./auth.js 会一次性 UPDATE WHERE user_id IS NULL
-
-db.exec(`
 CREATE TABLE IF NOT EXISTS ad_analyses (
   ad_id        TEXT PRIMARY KEY,
   analysis     TEXT NOT NULL,         -- JSON
@@ -174,6 +152,23 @@ CREATE TABLE IF NOT EXISTS landing_snapshots (
   products_state  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_snap_domain_time ON landing_snapshots(domain, captured_at DESC);
+`);
+
+// 所有表已就绪 → 跑 ALTER ADD COLUMN 增量迁移(给已有表补字段)
+addColumnIfMissing('landing_pages', 'newest_product_at', 'TEXT');
+addColumnIfMissing('landing_pages', 'products_map', 'TEXT');
+addColumnIfMissing('tasks', 'user_id', 'TEXT');
+addColumnIfMissing('ads', 'user_id', 'TEXT');
+addColumnIfMissing('ad_tags', 'user_id', 'TEXT');
+addColumnIfMissing('ad_analyses', 'user_id', 'TEXT');
+addColumnIfMissing('filter_presets', 'user_id', 'TEXT');
+
+db.exec(`
+CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id);
+CREATE INDEX IF NOT EXISTS idx_ads_user ON ads(user_id);
+CREATE INDEX IF NOT EXISTS idx_tags_user ON ad_tags(user_id);
+CREATE INDEX IF NOT EXISTS idx_analyses_user ON ad_analyses(user_id);
+CREATE INDEX IF NOT EXISTS idx_presets_user ON filter_presets(user_id);
 `);
 
 // 内置预设种子(用 OR IGNORE,允许加新内置预设时只补缺失的)
