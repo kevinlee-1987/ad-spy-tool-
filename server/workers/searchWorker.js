@@ -1,6 +1,8 @@
 import db from '../db.js';
 import { bus, TASK_EVT, LOG_EVT, isAborted } from '../queue.js';
 import { extractAdRow } from './adExtractor.js';
+import { extractMetapiAdRow } from './metapiExtractor.js';
+import { createTask as metapiCreateTask, waitForTask as metapiWaitForTask, fetchResults as metapiFetchResults } from './metapiClient.js';
 
 const SEARCHAPI_BASE = process.env.SEARCHAPI_BASE || 'https://www.searchapi.io/api/v1/search';
 const PAGE_DELAY_MS = 800; // 避免短时间打满限流
@@ -58,7 +60,7 @@ function log(taskId, msg, level = 'info') {
   bus.emit(LOG_EVT, { id: taskId, msg, level, ts: Date.now() });
 }
 
-async function fetchPage({ apiKey, keyword, country, activeStatus, mediaType, nextToken }) {
+async function fetchSearchApiPage({ apiKey, keyword, country, activeStatus, mediaType, nextToken }) {
   const params = new URLSearchParams();
   params.set('engine', 'meta_ad_library');
   params.set('q', keyword);
@@ -88,7 +90,50 @@ async function fetchPage({ apiKey, keyword, country, activeStatus, mediaType, ne
   }
 }
 
-export async function runSearchTask(taskId, apiKey) {
+// 单关键词抓取 — searchapi 同步分页
+async function runKeywordSearchApi({ apiKey, keyword, country, activeStatus, mediaType, perKeywordLimit, taskId, onPage }) {
+  let collected = 0;
+  let nextToken = undefined;
+  while (collected < perKeywordLimit) {
+    if (isAborted(taskId)) break;
+    const body = await fetchSearchApiPage({ apiKey, keyword, country, activeStatus, mediaType, nextToken });
+    const ads = Array.isArray(body.ads) ? body.ads : [];
+    if (ads.length === 0) break;
+    const slice = ads.slice(0, perKeywordLimit - collected);
+    onPage(slice, extractAdRow, (item) => item?.ad_archive_id);
+    collected += slice.length;
+    nextToken = body?.pagination?.next_page_token;
+    if (!nextToken) break;
+    await sleep(PAGE_DELAY_MS);
+  }
+  return collected;
+}
+
+// 单关键词抓取 — metapi 异步任务模式
+async function runKeywordMetapi({ apiKey, keyword, country, activeStatus, mediaType, perKeywordLimit, taskId, onPage }) {
+  const uuid = await metapiCreateTask({
+    apiKey, keyword, country, activeStatus, mediaType,
+    count: perKeywordLimit,
+  });
+  await metapiWaitForTask({ apiKey, uuid, isAborted: () => isAborted(taskId) });
+
+  let collected = 0;
+  let offset = 0;
+  const pageSize = 100;
+  while (collected < perKeywordLimit) {
+    if (isAborted(taskId)) break;
+    const { ads, hasMore } = await metapiFetchResults({ apiKey, uuid, offset, limit: Math.min(pageSize, perKeywordLimit - collected) });
+    if (ads.length === 0) break;
+    onPage(ads, extractMetapiAdRow, (item) => item?.provider_id || item?.id);
+    collected += ads.length;
+    offset += ads.length;
+    if (!hasMore) break;
+    await sleep(PAGE_DELAY_MS);
+  }
+  return collected;
+}
+
+export async function runSearchTask(taskId, apiKey, source = 'searchapi') {
   const taskRow = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
   if (!taskRow) throw new Error(`Task ${taskId} not found`);
   const userId = taskRow.user_id;
@@ -113,52 +158,45 @@ export async function runSearchTask(taskId, apiKey) {
   let totalAds = 0;
   let newAds = 0;
 
+  // upsert 单页 — extractor 与 idGetter 由 caller 传(让两种 source 复用同一段入库 + 进度上报)
+  function onPage(items, extractor, idGetter) {
+    const insertMany = db.transaction((rows) => {
+      let added = 0;
+      for (const item of rows) {
+        const rawId = idGetter(item);
+        if (!rawId) continue;
+        const before = db.prepare('SELECT 1 FROM ads WHERE ad_id=?').get(String(rawId));
+        const row = extractor(item, { keyword: currentKeyword, country, taskId });
+        if (!row) continue;
+        upsert.run({ ...row, user_id: userId, raw: JSON.stringify(item), now: Date.now() });
+        if (!before) added++;
+      }
+      return added;
+    });
+    const added = insertMany(items);
+    totalAds += items.length;
+    newAds += added;
+    db.prepare(`UPDATE tasks SET ads_count=?, ads_new=? WHERE id=?`).run(totalAds, newAds, taskId);
+    state = db.prepare('SELECT * FROM tasks WHERE id=?').get(taskId);
+    pushTaskState(state);
+  }
+
+  let currentKeyword = null;
   for (let i = 0; i < keywords.length; i++) {
     if (isAborted(taskId)) {
       log(taskId, '收到中止信号,停止', 'error');
       break;
     }
     const kw = keywords[i];
-    log(taskId, `[${i + 1}/${keywords.length}] 关键词: ${kw}`);
-
-    let collected = 0;
-    let nextToken = undefined;
-    let pageNo = 0;
+    currentKeyword = kw;
+    log(taskId, `[${i + 1}/${keywords.length}] 关键词: ${kw} (source=${source})`);
 
     try {
-      while (collected < perKeywordLimit) {
-        if (isAborted(taskId)) break;
-        pageNo++;
-        const body = await fetchPage({ apiKey, keyword: kw, country, activeStatus, mediaType, nextToken });
-        const ads = Array.isArray(body.ads) ? body.ads : [];
-        if (ads.length === 0) break;
-
-        const insertMany = db.transaction((items) => {
-          let added = 0;
-          for (const item of items) {
-            if (!item?.ad_archive_id) continue;
-            const before = db.prepare('SELECT 1 FROM ads WHERE ad_id=?').get(String(item.ad_archive_id));
-            const row = extractAdRow(item, { keyword: kw, country, taskId });
-            upsert.run({ ...row, user_id: userId, raw: JSON.stringify(item), now: Date.now() });
-            if (!before) added++;
-          }
-          return added;
-        });
-
-        const slice = ads.slice(0, perKeywordLimit - collected);
-        const added = insertMany(slice);
-        collected += slice.length;
-        totalAds += slice.length;
-        newAds += added;
-
-        db.prepare(`UPDATE tasks SET ads_count=?, ads_new=? WHERE id=?`).run(totalAds, newAds, taskId);
-        state = db.prepare('SELECT * FROM tasks WHERE id=?').get(taskId);
-        pushTaskState(state);
-
-        nextToken = body?.pagination?.next_page_token;
-        if (!nextToken) break;
-        await sleep(PAGE_DELAY_MS);
-      }
+      const runner = source === 'metapi' ? runKeywordMetapi : runKeywordSearchApi;
+      const collected = await runner({
+        apiKey, keyword: kw, country, activeStatus, mediaType,
+        perKeywordLimit, taskId, onPage,
+      });
       log(taskId, `[${i + 1}/${keywords.length}] ${kw}: ${collected} 条`);
     } catch (e) {
       log(taskId, `[${i + 1}/${keywords.length}] ${kw} 失败: ${e.message}`, 'error');

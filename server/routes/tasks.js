@@ -25,14 +25,18 @@ router.post('/', (req, res) => {
     llm_key: bodyLlmKey,
     gemini_key,
     auto_scrape_landing = false,
+    source: bodySource,
   } = req.body || {};
 
+  const source = bodySource === 'metapi' ? 'metapi' : 'searchapi';
+  const keyField = source === 'metapi' ? 'metapi_key' : 'searchapi_key';
   // 优先 user_settings,body 传的当兜底(支持旧前端 / 调试)
-  const apiKey = getUserKey(req.user.id, 'searchapi_key') || bodyApiKey;
+  const apiKey = getUserKey(req.user.id, keyField) || bodyApiKey;
   const llm = auto_tag ? (getUserLLM(req.user.id, llm_provider) || (bodyLlmKey || gemini_key ? { provider: llm_provider || 'gemini', key: bodyLlmKey || gemini_key } : null)) : null;
 
   if (!apiKey) {
-    return res.status(400).json({ error: { code: 'MISSING_KEY', message: '请先在 Settings 配 SearchApi.io API Key' } });
+    const sourceLabel = source === 'metapi' ? 'metapi.io' : 'SearchApi.io';
+    return res.status(400).json({ error: { code: 'MISSING_KEY', message: `请先在 Settings 配 ${sourceLabel} API Key` } });
   }
   if (auto_tag && !llm) {
     return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '勾选自动打标需要先在 Settings 配任一 LLM Key' } });
@@ -51,8 +55,8 @@ router.post('/', (req, res) => {
   const id = nanoid(12);
   const now = Date.now();
   db.prepare(`
-    INSERT INTO tasks (id, user_id, name, keywords, country, active_status, media_type, per_keyword_limit, status, progress_total, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+    INSERT INTO tasks (id, user_id, name, keywords, country, active_status, media_type, per_keyword_limit, status, progress_total, created_at, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
   `).run(
     id,
     req.user.id,
@@ -64,12 +68,13 @@ router.post('/', (req, res) => {
     Math.max(1, Math.min(500, Number(per_keyword_limit) || 60)),
     kwList.length,
     now,
+    source,
   );
 
   registerAbort(id);
   taskQueue.add(async () => {
     try {
-      await runSearchTask(id, apiKey);
+      await runSearchTask(id, apiKey, source);
       if (isAborted(id)) throw new Error('aborted');
       if (auto_tag && llm) {
         await tagTaskAds({ taskId: id, provider: llm.provider, apiKey: llm.key, onlyMissing: true });
@@ -295,6 +300,7 @@ function serialize(t) {
     created_at: t.created_at,
     started_at: t.started_at,
     finished_at: t.finished_at,
+    source: t.source || 'searchapi',
   };
 }
 

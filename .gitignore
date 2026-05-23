@@ -17,6 +17,7 @@ logs/
 .idea/
 *.swp
 *.swo
+.claude/
 
 # OS
 Thumbs.db

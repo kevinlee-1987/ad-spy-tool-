@@ -17,6 +17,7 @@ export interface Task {
   created_at: number;
   started_at: number | null;
   finished_at: number | null;
+  source?: 'searchapi' | 'metapi';
   tag_progress?: { done: number; total: number };
   landing_progress?: { done: number; total: number };
 }
@@ -52,6 +53,7 @@ export interface CreateTaskInput {
   per_keyword_limit?: number;
   auto_tag?: boolean;
   auto_scrape_landing?: boolean;
+  source?: 'searchapi' | 'metapi';
 }
 
 export async function createTask(input: CreateTaskInput): Promise<Task> {

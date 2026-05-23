@@ -163,3 +163,82 @@ export function normalizeSearchApiAd(item: SearchApiAd): Ad {
 export function normalizeMetaAd(item: Ad): Ad {
   return { ...item, source: 'meta' };
 }
+
+// metapi.io 返回的广告对象 → 统一 Ad 类型
+interface MetapiAd {
+  provider_id?: string;
+  id?: string;
+  ad_id?: string;
+  provider_page_id?: string;
+  page_id?: string;
+  provider_page_name?: string;
+  page_name?: string;
+  bodies?: string[];
+  captions?: string[];
+  creative_link_titles?: string[];
+  creative_link_descriptions?: string[];
+  cta_text?: string;
+  original_image_url?: string;
+  resized_image_url?: string;
+  image_url?: string;
+  video_hd_url?: string | null;
+  video_sd_url?: string | null;
+  video_url?: string | null;
+  link_url?: string;
+  countries?: string[];
+  languages?: string[];
+  delivery_start_time?: string | number;
+  delivery_stop_time?: string | number | null;
+  creation_time?: string | number;
+  data_sources?: string[];
+  publisher_platforms?: string[];
+}
+
+export function normalizeMetapiAd(item: MetapiAd): Ad {
+  const id = String(item.provider_id || item.id || item.ad_id || '');
+  const imageUrl = item.original_image_url || item.resized_image_url || item.image_url;
+  const videoUrl = item.video_hd_url || item.video_sd_url || item.video_url || undefined;
+  const isActive = item.delivery_stop_time == null;
+
+  const toMs = (v: string | number | null | undefined): number => {
+    if (v == null) return 0;
+    if (typeof v === 'string') {
+      const t = Date.parse(v);
+      return Number.isFinite(t) ? t : 0;
+    }
+    return v > 10_000_000_000 ? v : v * 1000;
+  };
+  const startMs = toMs(item.delivery_start_time);
+  const stopMs = toMs(item.delivery_stop_time);
+  const endMs = stopMs || (isActive ? Date.now() : startMs);
+  const totalActiveSeconds = startMs && endMs ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : undefined;
+
+  const caption = item.captions?.find((c) => !!c);
+  const linkUrl = item.link_url || (caption ? (caption.startsWith('http') ? caption : `https://${caption.replace(/^\/+/, '')}`) : undefined);
+
+  const body = item.bodies?.find((b) => !!b);
+
+  return {
+    id,
+    page_id: item.provider_page_id || item.page_id,
+    page_name: item.provider_page_name || item.page_name,
+    ad_creative_bodies: body ? [body] : undefined,
+    ad_creative_link_titles: item.creative_link_titles?.filter(Boolean),
+    ad_creative_link_captions: caption ? [caption] : undefined,
+    ad_snapshot_url: `https://www.facebook.com/ads/library/?id=${id}`,
+    ad_delivery_start_time: normalizeDate(item.delivery_start_time),
+    ad_delivery_stop_time: normalizeDate(item.delivery_stop_time as string | number | undefined),
+    publisher_platforms: (item.data_sources || item.publisher_platforms)?.map((p) => p.toLowerCase()),
+    is_active: isActive,
+    image_url: imageUrl,
+    video_url: videoUrl || undefined,
+    is_video: !!videoUrl,
+    is_dynamic_ad: false,
+    display_format: videoUrl ? 'VIDEO' : (imageUrl ? 'IMAGE' : undefined),
+    cta_text: item.cta_text,
+    cta_type: undefined,
+    link_url: linkUrl,
+    total_active_seconds: totalActiveSeconds,
+    source: 'metapi',
+  };
+}

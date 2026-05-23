@@ -9,6 +9,7 @@ interface SettingsCtx {
   saveKey: (p: Provider, value: string) => Promise<void>;
   saveDefaultProvider: (p: 'gemini' | 'openai' | 'deepseek') => Promise<void>;
   hasSearchApi: boolean;
+  hasMetapi: boolean;
   hasAnyLLM: boolean;
   activeProvider: 'gemini' | 'openai' | 'deepseek' | null;
 }
@@ -49,6 +50,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const hasSearchApi = !!settings?.has.searchapi;
+  const hasMetapi = !!settings?.has.metapi;
   const hasAnyLLM = !!settings && (settings.has.gemini || settings.has.openai || settings.has.deepseek);
 
   // 当前生效的 provider:用户默认的(如果有 key),否则按优先级找一个有 key 的
@@ -64,7 +66,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={{ settings, loading, refresh, saveKey, saveDefaultProvider, hasSearchApi, hasAnyLLM, activeProvider }}>
+    <Ctx.Provider value={{ settings, loading, refresh, saveKey, saveDefaultProvider, hasSearchApi, hasMetapi, hasAnyLLM, activeProvider }}>
       {children}
     </Ctx.Provider>
   );

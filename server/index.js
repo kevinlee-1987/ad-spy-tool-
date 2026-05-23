@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import proxyRouter from './routes/proxy.js';
 import searchapiRouter from './routes/searchapi.js';
+import metapiRouter from './routes/metapi.js';
 import imageProxyRouter from './routes/imageProxy.js';
 import tasksRouter from './routes/tasks.js';
 import libraryRouter from './routes/library.js';
@@ -77,6 +78,7 @@ app.use('/api/auth', authRouter);
 // 以下路由全部需登录
 app.use('/api', proxyRouter);
 app.use('/api/searchapi', requireAuth, searchapiRouter);
+app.use('/api/metapi', requireAuth, metapiRouter);
 app.use('/api/img', imageProxyRouter);
 app.use('/api/tasks', requireAuth, tasksRouter);
 app.use('/api/library', requireAuth, libraryRouter);

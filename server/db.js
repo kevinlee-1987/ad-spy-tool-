@@ -222,6 +222,8 @@ addColumnIfMissing('ad_tags', 'user_id', 'TEXT');
 addColumnIfMissing('ad_analyses', 'user_id', 'TEXT');
 addColumnIfMissing('filter_presets', 'user_id', 'TEXT');
 addColumnIfMissing('invite_codes', 'expires_at', 'INTEGER');
+addColumnIfMissing('user_settings', 'metapi_key', 'TEXT');
+addColumnIfMissing('tasks', 'source', "TEXT NOT NULL DEFAULT 'searchapi'");
 
 // 启动时把所有 running/pending 任务标记为 failed(服务器崩了的任务不会永远卡)
 const stale = db.prepare(`UPDATE tasks SET status='failed', error='服务器重启,任务中断', finished_at=? WHERE status IN ('running','pending')`).run(Date.now());

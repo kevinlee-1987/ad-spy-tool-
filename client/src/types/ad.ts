@@ -23,7 +23,7 @@ export interface Ad {
   link_url?: string;
   total_active_seconds?: number;
   is_active?: boolean;
-  source?: 'meta' | 'searchapi';
+  source?: 'meta' | 'searchapi' | 'metapi';
 }
 
 export interface AdSearchResponse {

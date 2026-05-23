@@ -32,20 +32,28 @@ export default function SearchPage() {
   const [keyword, setKeyword] = useState('');
   const { loading, error, ads, nextCursor, search, loadMore } = useAdSearch();
   const source = currentSource();
-  const hasToken = source.hasToken();
+  const { hasSearchApi, hasMetapi } = useSettings();
+  // SearchApi/metapi key 现已迁服务器端,从 useSettings 读;meta 仍走旧 localStorage
+  const hasToken =
+    source.id === 'searchapi' ? hasSearchApi :
+    source.id === 'metapi' ? hasMetapi :
+    source.hasToken();
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
-  const { hasSearchApi } = useSettings();
 
   async function saveAsTask() {
     if (!keyword.trim()) return;
-    if (!hasSearchApi) {
-      alert('请先在 Settings 配 SearchApi.io API Key');
+    if (!hasToken) {
+      alert(`请先在 Settings 配 ${source.label} API Key`);
       return;
     }
-    if (!confirm(`把「${keyword}」+ 当前筛选保存为任务入库?\n会用 SearchApi.io 重抓 60 条 + 自动打标 + 抓 Shopify 销量。`)) return;
+    if (!confirm(`把「${keyword}」+ 当前筛选保存为任务入库?\n会用 ${source.label} 重抓 60 条 + 自动打标 + 抓 Shopify 销量。`)) return;
     setSaving(true);
     try {
+      const taskSource: 'searchapi' | 'metapi' | undefined =
+        source.id === 'metapi' ? 'metapi' :
+        source.id === 'searchapi' ? 'searchapi' :
+        undefined;
       const task = await createTask({
         keywords: [keyword.trim()],
         country: countries[0] || 'US',
@@ -54,6 +62,7 @@ export default function SearchPage() {
         per_keyword_limit: 60,
         auto_tag: true,
         auto_scrape_landing: true,
+        source: taskSource,
       });
       if (confirm(`任务 ${task.id} 已加入队列,跳到任务页看进度?`)) {
         navigate('/tasks');

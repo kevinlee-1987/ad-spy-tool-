@@ -4,12 +4,18 @@ import { currentSource } from '../api/sources';
 import { useI18n } from '../i18n';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useAuth } from '../hooks/useAuth';
+import { useSettings } from '../hooks/useSettings';
 import { getActiveAnnouncements, type Announcement } from '../api/admin';
 
 export default function Layout() {
   const { t } = useI18n();
   const source = currentSource();
-  const hasToken = source.hasToken();
+  const { hasSearchApi, hasMetapi } = useSettings();
+  // SearchApi/metapi key 现已迁服务器端,从 useSettings 读;meta 仍走旧 localStorage
+  const hasToken =
+    source.id === 'searchapi' ? hasSearchApi :
+    source.id === 'metapi' ? hasMetapi :
+    source.hasToken();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);

@@ -8,6 +8,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useAuth } from '../hooks/useAuth';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import PageHeader from '../components/PageHeader';
+import { getSource, setSource, SOURCES, type SourceId } from '../api/sources';
 
 export default function SettingsPage() {
   const { t } = useI18n();
@@ -62,6 +63,8 @@ export default function SettingsPage() {
           <LanguageSwitcher />
         </Card>
 
+        <DataSourcePicker />
+
         <KeyCard
           title="🔑 SearchApi.io API Key"
           subtitle="抓 Meta Ad Library 数据。$40/月 = 1 万次。"
@@ -71,6 +74,17 @@ export default function SettingsPage() {
           masked={settings?.masked.searchapi || null}
           onSave={async (v) => { await saveKey('searchapi', v); flash('searchapi'); }}
           saved={savedFlag === 'searchapi'}
+        />
+
+        <KeyCard
+          title="🔑 metapi.io API Key"
+          subtitle="Facebook Ad Library 异步任务 API,2 年历史数据,$29/月起 = 25k 条。"
+          signupUrl="https://metapi.io/"
+          provider="metapi"
+          configured={!!settings?.has.metapi}
+          masked={settings?.masked.metapi || null}
+          onSave={async (v) => { await saveKey('metapi', v); flash('metapi'); }}
+          saved={savedFlag === 'metapi'}
         />
 
         <Card>
@@ -228,12 +242,15 @@ function KeyCard({
   title: string;
   subtitle: string;
   signupUrl: string;
-  provider: 'searchapi';
+  provider: 'searchapi' | 'metapi';
   configured: boolean;
   masked: string | null;
   onSave: (v: string) => Promise<void>;
   saved: boolean;
 }) {
+  const meta = provider === 'metapi'
+    ? { label: 'metapi.io', model: 'meta_ad_library (异步任务)', costHint: '$29-299/月 · 25k-2M 条' }
+    : { label: 'SearchApi.io', model: 'meta_ad_library + tiktok_ads_library', costHint: '$4-1 / 1k 次' };
   return (
     <Card>
       <Label>
@@ -243,10 +260,10 @@ function KeyCard({
       <p className="text-xs text-slate-500 -mt-1 mb-2">{subtitle}</p>
       <KeyForm
         provider={provider}
-        label="SearchApi.io"
-        model="meta_ad_library + tiktok_ads_library"
+        label={meta.label}
+        model={meta.model}
         signupUrl={signupUrl}
-        costHint="$4-1 / 1k 次"
+        costHint={meta.costHint}
         configured={configured}
         masked={masked}
         onSave={onSave}
@@ -259,7 +276,7 @@ function KeyCard({
 function KeyForm({
   label, model, signupUrl, costHint, configured, masked, onSave, saved, testProvider,
 }: {
-  provider: 'searchapi' | LlmProvider;
+  provider: 'searchapi' | 'metapi' | LlmProvider;
   label: string;
   model: string;
   signupUrl: string;
@@ -383,6 +400,55 @@ function Card({ children }: { children: React.ReactNode }) {
     <div className="bg-white border border-slate-200 shadow-sm rounded-lg p-5 space-y-3">
       {children}
     </div>
+  );
+}
+
+function DataSourcePicker() {
+  const { settings } = useSettings();
+  const [current, setCurrent] = useState<SourceId>(getSource());
+
+  function pick(id: SourceId) {
+    setSource(id);
+    setCurrent(id);
+  }
+
+  const visible: SourceId[] = ['searchapi', 'metapi'];
+
+  return (
+    <Card>
+      <Label>📡 广告抓取源 (Ad Source)</Label>
+      <p className="text-xs text-slate-500 -mt-1 mb-2">
+        全站快速试搜、批量任务默认走这个源。切换后立即生效,需对应 key 已配。
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {visible.map((id) => {
+          const s = SOURCES[id];
+          const isCur = current === id;
+          const has = id === 'metapi' ? !!settings?.has.metapi : id === 'searchapi' ? !!settings?.has.searchapi : false;
+          return (
+            <button
+              key={id}
+              onClick={() => pick(id)}
+              className={`px-3 py-2 rounded border text-sm transition text-left ${
+                isCur
+                  ? 'border-brand-600 bg-brand-50 text-slate-900'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <div className="font-medium flex items-center justify-between">
+                {s.label}
+                {has ? (
+                  <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded">已配</span>
+                ) : (
+                  <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded">未配</span>
+                )}
+              </div>
+              <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">{s.description}</div>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
 

@@ -5,7 +5,7 @@ import { SECRET_FOR_ENCRYPTION } from '../auth.js';
 
 const router = Router();
 
-const KEY_FIELDS = ['searchapi_key', 'gemini_key', 'openai_key', 'deepseek_key'];
+const KEY_FIELDS = ['searchapi_key', 'metapi_key', 'gemini_key', 'openai_key', 'deepseek_key'];
 const VALID_PROVIDERS = ['gemini', 'openai', 'deepseek'];
 
 function maskKey(s) {
@@ -20,8 +20,8 @@ function maskKey(s) {
 router.get('/', (req, res) => {
   const row = db.prepare('SELECT * FROM user_settings WHERE user_id=?').get(req.user.id);
   const out = {
-    has: { searchapi: false, gemini: false, openai: false, deepseek: false },
-    masked: { searchapi: null, gemini: null, openai: null, deepseek: null },
+    has: { searchapi: false, metapi: false, gemini: false, openai: false, deepseek: false },
+    masked: { searchapi: null, metapi: null, gemini: null, openai: null, deepseek: null },
     default_llm_provider: row?.default_llm_provider || 'gemini',
   };
   if (row) {
@@ -33,6 +33,22 @@ router.get('/', (req, res) => {
     }
   }
   res.json(out);
+});
+
+// 设默认 LLM provider — 注意:必须放在通用 /:field 之前,否则被它先匹配掉
+router.put('/default-llm-provider', (req, res) => {
+  const v = String(req.body?.value || '').trim();
+  if (!VALID_PROVIDERS.includes(v)) {
+    return res.status(400).json({ error: { code: 'BAD_VALUE', message: `provider 必须是 ${VALID_PROVIDERS.join('/')}` } });
+  }
+  const now = Date.now();
+  const exists = db.prepare('SELECT user_id FROM user_settings WHERE user_id=?').get(req.user.id);
+  if (exists) {
+    db.prepare(`UPDATE user_settings SET default_llm_provider=?, updated_at=? WHERE user_id=?`).run(v, now, req.user.id);
+  } else {
+    db.prepare(`INSERT INTO user_settings (user_id, default_llm_provider, updated_at) VALUES (?, ?, ?)`).run(req.user.id, v, now);
+  }
+  res.json({ ok: true });
 });
 
 // 保存某个 provider 的 key(给空串就清除)
@@ -51,22 +67,6 @@ router.put('/:field', (req, res) => {
     const fields = ['user_id', field, 'updated_at'];
     const placeholders = fields.map(() => '?').join(',');
     db.prepare(`INSERT INTO user_settings (${fields.join(',')}) VALUES (${placeholders})`).run(req.user.id, value, now);
-  }
-  res.json({ ok: true });
-});
-
-// 设默认 LLM provider
-router.put('/default-llm-provider', (req, res) => {
-  const v = String(req.body?.value || '').trim();
-  if (!VALID_PROVIDERS.includes(v)) {
-    return res.status(400).json({ error: { code: 'BAD_VALUE', message: `provider 必须是 ${VALID_PROVIDERS.join('/')}` } });
-  }
-  const now = Date.now();
-  const exists = db.prepare('SELECT user_id FROM user_settings WHERE user_id=?').get(req.user.id);
-  if (exists) {
-    db.prepare(`UPDATE user_settings SET default_llm_provider=?, updated_at=? WHERE user_id=?`).run(v, now, req.user.id);
-  } else {
-    db.prepare(`INSERT INTO user_settings (user_id, default_llm_provider, updated_at) VALUES (?, ?, ?)`).run(req.user.id, v, now);
   }
   res.json({ ok: true });
 });

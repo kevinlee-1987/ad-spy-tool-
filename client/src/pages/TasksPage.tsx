@@ -4,6 +4,7 @@ import PageHeader from '../components/PageHeader';
 import { COUNTRIES } from '../utils/countries';
 import { PROVIDERS } from '../api/llm';
 import { useSettings } from '../hooks/useSettings';
+import { currentSource } from '../api/sources';
 import { retagTask, scrapeLandings } from '../api/library';
 import {
   createTask,
@@ -26,8 +27,10 @@ const PROVIDER_LABEL: Record<string, string> = Object.fromEntries(PROVIDERS.map(
 const PROVIDER_COST: Record<string, number> = { gemini: 0.0001, openai: 0.00015, deepseek: 0.00002 };
 
 export default function TasksPage() {
-  const { hasSearchApi, activeProvider } = useSettings();
-  const hasKey = hasSearchApi;
+  const { hasSearchApi, hasMetapi, activeProvider } = useSettings();
+  const source = currentSource();
+  const sourceId: 'searchapi' | 'metapi' = source.id === 'metapi' ? 'metapi' : 'searchapi';
+  const hasKey = sourceId === 'metapi' ? hasMetapi : hasSearchApi;
   const defaultProvider = activeProvider || 'gemini';
   const providerLabel = PROVIDER_LABEL[defaultProvider] || defaultProvider;
   const providerCost = PROVIDER_COST[defaultProvider] || 0.0001;
@@ -135,7 +138,7 @@ export default function TasksPage() {
     e.preventDefault();
     setError(null);
     if (!hasKey) {
-      setError('请先在 Settings 配置 SearchApi.io API Key');
+      setError(`请先在 Settings 配置 ${source.label} API Key`);
       return;
     }
     if (kwList.length === 0) {
@@ -152,6 +155,7 @@ export default function TasksPage() {
         per_keyword_limit: perKeywordLimit,
         auto_tag: autoTag,
         auto_scrape_landing: autoScrape,
+        source: sourceId,
       });
       setTasks((prev) => [t, ...prev]);
       setKwText('');
@@ -167,12 +171,12 @@ export default function TasksPage() {
     <div>
       <PageHeader
         title="批量抓取任务"
-        subtitle="一次提交多关键词,后台串行跑 SearchApi.io,结果入库去重"
+        subtitle={`一次提交多关键词,后台串行跑 ${source.label},结果入库去重`}
       />
 
       {!hasKey && (
         <div className="mb-4 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded text-sm text-amber-800">
-          SearchApi.io API Key 未配置。
+          {source.label} API Key 未配置。
           <Link to="/settings" className="ml-2 text-amber-900 underline">
             前往设置
           </Link>
@@ -197,7 +201,7 @@ export default function TasksPage() {
                 共 <span className="font-semibold text-slate-700 tnum">{kwList.length}</span> 个关键词
               </span>
               <span>
-                预计 SearchApi.io 调用上限{' '}
+                预计 {source.label} 调用上限{' '}
                 <span className="font-semibold text-slate-700 tnum">{estQuota}</span> 次
               </span>
             </div>
