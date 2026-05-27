@@ -2,9 +2,18 @@ import db from '../db.js';
 import { bus, TASK_EVT, LOG_EVT, isAborted } from '../queue.js';
 import { extractAdRow } from './adExtractor.js';
 import { extractMetapiAdRow } from './metapiExtractor.js';
+import { extractMetaAdRow } from './metaExtractor.js';
 import { createTask as metapiCreateTask, waitForTask as metapiWaitForTask, fetchResults as metapiFetchResults } from './metapiClient.js';
 
 const SEARCHAPI_BASE = process.env.SEARCHAPI_BASE || 'https://www.searchapi.io/api/v1/search';
+const META_API_BASE = process.env.META_API_BASE || 'https://graph.facebook.com/v19.0';
+const META_FIELDS = [
+  'id', 'page_id', 'page_name',
+  'ad_creative_bodies', 'ad_creative_link_titles', 'ad_creative_link_captions', 'ad_creative_link_descriptions',
+  'ad_snapshot_url',
+  'ad_delivery_start_time', 'ad_delivery_stop_time',
+  'publisher_platforms', 'languages', 'bylines',
+].join(',');
 const PAGE_DELAY_MS = 800; // 避免短时间打满限流
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -109,6 +118,67 @@ async function runKeywordSearchApi({ apiKey, keyword, country, activeStatus, med
   return collected;
 }
 
+// 单页 — Meta 官方 Ad Library API(graph.facebook.com/v19.0/ads_archive)
+async function fetchMetaPage({ apiKey, keyword, country, activeStatus, mediaType, after, pageSize }) {
+  const params = new URLSearchParams();
+  params.set('access_token', apiKey);
+  params.set('fields', META_FIELDS);
+  // ad_reached_countries 必须是 JSON 数组字符串
+  params.set('ad_reached_countries', JSON.stringify([country || 'DE']));
+  params.set('search_terms', keyword);
+  params.set('ad_active_status', String(activeStatus || 'ACTIVE').toUpperCase());
+  // ad_type=ALL 才能拿到普通商业广告(默认 POLITICAL_AND_ISSUE_ADS 只看政治类)
+  params.set('ad_type', 'ALL');
+  if (mediaType && mediaType !== 'ALL') {
+    // Meta 官方 media_type 枚举:ALL/IMAGE/MEME/VIDEO/NONE
+    params.set('media_type', mediaType);
+  }
+  params.set('limit', String(pageSize));
+  if (after) params.set('after', after);
+
+  const url = `${META_API_BASE}/ads_archive?${params.toString()}`;
+  const controller = new AbortController();
+  const to = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = body?.error || {};
+      // 常见错误码人话化
+      const codeMsg = (() => {
+        if (err.code === 190) return 'Token 失效或已过期,请到 Settings 重新填一个';
+        if (err.code === 10 || err.error_subcode === 2332002) return 'Token 缺少 ads_read 权限或 Ad Library API 未授权(去 facebook.com/ads/library/api 申请)';
+        if (err.code === 4 || err.code === 17 || err.code === 32 || err.code === 613) return 'Meta API 速率限制,稍后再试';
+        return err.message || `Meta API ${res.status}`;
+      })();
+      throw new Error(codeMsg);
+    }
+    return body;
+  } finally {
+    clearTimeout(to);
+  }
+}
+
+// 单关键词抓取 — meta 官方 API
+async function runKeywordMeta({ apiKey, keyword, country, activeStatus, mediaType, perKeywordLimit, taskId, onPage }) {
+  let collected = 0;
+  let after = undefined;
+  const pageSize = Math.min(50, perKeywordLimit);
+  while (collected < perKeywordLimit) {
+    if (isAborted(taskId)) break;
+    const body = await fetchMetaPage({ apiKey, keyword, country, activeStatus, mediaType, after, pageSize });
+    const ads = Array.isArray(body?.data) ? body.data : [];
+    if (ads.length === 0) break;
+    const slice = ads.slice(0, perKeywordLimit - collected);
+    onPage(slice, extractMetaAdRow, (item) => item?.id);
+    collected += slice.length;
+    after = body?.paging?.cursors?.after;
+    if (!after) break;
+    await sleep(PAGE_DELAY_MS);
+  }
+  return collected;
+}
+
 // 单关键词抓取 — metapi 异步任务模式
 async function runKeywordMetapi({ apiKey, keyword, country, activeStatus, mediaType, perKeywordLimit, taskId, onPage }) {
   const uuid = await metapiCreateTask({
@@ -192,7 +262,9 @@ export async function runSearchTask(taskId, apiKey, source = 'searchapi') {
     log(taskId, `[${i + 1}/${keywords.length}] 关键词: ${kw} (source=${source})`);
 
     try {
-      const runner = source === 'metapi' ? runKeywordMetapi : runKeywordSearchApi;
+      const runner = source === 'meta' ? runKeywordMeta
+        : source === 'metapi' ? runKeywordMetapi
+        : runKeywordSearchApi;
       const collected = await runner({
         apiKey, keyword: kw, country, activeStatus, mediaType,
         perKeywordLimit, taskId, onPage,

@@ -87,6 +87,17 @@ export default function SettingsPage() {
           saved={savedFlag === 'metapi'}
         />
 
+        <KeyCard
+          title="🔑 Meta Ad Library (官方) Access Token"
+          subtitle="Facebook 官方 API,免费。仅 EU/UK 商业广告完整开放;US 只覆盖政治类。强烈建议用 System User Token(永不过期),否则 60 天要换。"
+          signupUrl="https://developers.facebook.com/tools/explorer/"
+          provider="meta"
+          configured={!!settings?.has.meta}
+          masked={settings?.masked.meta || null}
+          onSave={async (v) => { await saveKey('meta', v); flash('meta'); }}
+          saved={savedFlag === 'meta'}
+        />
+
         <Card>
           <Label>
             LLM 默认 provider
@@ -242,7 +253,7 @@ function KeyCard({
   title: string;
   subtitle: string;
   signupUrl: string;
-  provider: 'searchapi' | 'metapi';
+  provider: 'searchapi' | 'metapi' | 'meta';
   configured: boolean;
   masked: string | null;
   onSave: (v: string) => Promise<void>;
@@ -250,6 +261,8 @@ function KeyCard({
 }) {
   const meta = provider === 'metapi'
     ? { label: 'metapi.io', model: 'meta_ad_library (异步任务)', costHint: '$29-299/月 · 25k-2M 条' }
+    : provider === 'meta'
+    ? { label: 'Meta 官方', model: 'graph.facebook.com/v19.0/ads_archive', costHint: '免费 · 200 calls/h/token' }
     : { label: 'SearchApi.io', model: 'meta_ad_library + tiktok_ads_library', costHint: '$4-1 / 1k 次' };
   return (
     <Card>
@@ -276,7 +289,7 @@ function KeyCard({
 function KeyForm({
   label, model, signupUrl, costHint, configured, masked, onSave, saved, testProvider,
 }: {
-  provider: 'searchapi' | 'metapi' | LlmProvider;
+  provider: 'searchapi' | 'metapi' | 'meta' | LlmProvider;
   label: string;
   model: string;
   signupUrl: string;
@@ -412,7 +425,7 @@ function DataSourcePicker() {
     setCurrent(id);
   }
 
-  const visible: SourceId[] = ['searchapi', 'metapi'];
+  const visible: SourceId[] = ['searchapi', 'metapi', 'meta'];
 
   return (
     <Card>
@@ -420,11 +433,14 @@ function DataSourcePicker() {
       <p className="text-xs text-slate-500 -mt-1 mb-2">
         全站快速试搜、批量任务默认走这个源。切换后立即生效,需对应 key 已配。
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {visible.map((id) => {
           const s = SOURCES[id];
           const isCur = current === id;
-          const has = id === 'metapi' ? !!settings?.has.metapi : id === 'searchapi' ? !!settings?.has.searchapi : false;
+          const has = id === 'metapi' ? !!settings?.has.metapi
+            : id === 'searchapi' ? !!settings?.has.searchapi
+            : id === 'meta' ? !!settings?.has.meta
+            : false;
           return (
             <button
               key={id}

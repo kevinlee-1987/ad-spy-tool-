@@ -76,7 +76,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRouter);
 
 // 以下路由全部需登录
-app.use('/api', proxyRouter);
+app.use('/api', requireAuth, proxyRouter);
 app.use('/api/searchapi', requireAuth, searchapiRouter);
 app.use('/api/metapi', requireAuth, metapiRouter);
 app.use('/api/img', imageProxyRouter);

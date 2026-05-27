@@ -1,4 +1,4 @@
-export type Provider = 'searchapi' | 'metapi' | 'gemini' | 'openai' | 'deepseek';
+export type Provider = 'searchapi' | 'metapi' | 'meta' | 'gemini' | 'openai' | 'deepseek';
 
 export interface ServerSettings {
   has: Record<Provider, boolean>;
@@ -16,6 +16,7 @@ export async function getSettings(): Promise<ServerSettings> {
 const FIELD_MAP: Record<Provider, string> = {
   searchapi: 'searchapi_key',
   metapi: 'metapi_key',
+  meta: 'meta_token',
   gemini: 'gemini_key',
   openai: 'openai_key',
   deepseek: 'deepseek_key',

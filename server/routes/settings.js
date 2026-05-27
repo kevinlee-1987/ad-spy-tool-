@@ -5,7 +5,16 @@ import { SECRET_FOR_ENCRYPTION } from '../auth.js';
 
 const router = Router();
 
-const KEY_FIELDS = ['searchapi_key', 'metapi_key', 'gemini_key', 'openai_key', 'deepseek_key'];
+// (field=DB 列名, name=对外短名)。Meta 官方 API 用 access_token 概念,列名沿用 meta_token。
+const KEY_FIELDS = [
+  { field: 'searchapi_key', name: 'searchapi' },
+  { field: 'metapi_key',    name: 'metapi' },
+  { field: 'meta_token',    name: 'meta' },
+  { field: 'gemini_key',    name: 'gemini' },
+  { field: 'openai_key',    name: 'openai' },
+  { field: 'deepseek_key',  name: 'deepseek' },
+];
+const FIELDS_SET = new Set(KEY_FIELDS.map((k) => k.field));
 const VALID_PROVIDERS = ['gemini', 'openai', 'deepseek'];
 
 function maskKey(s) {
@@ -19,20 +28,17 @@ function maskKey(s) {
 // 拉当前用户的 settings(脱敏 — 只返显示用的末 4 位 + 是否已配)
 router.get('/', (req, res) => {
   const row = db.prepare('SELECT * FROM user_settings WHERE user_id=?').get(req.user.id);
-  const out = {
-    has: { searchapi: false, metapi: false, gemini: false, openai: false, deepseek: false },
-    masked: { searchapi: null, metapi: null, gemini: null, openai: null, deepseek: null },
-    default_llm_provider: row?.default_llm_provider || 'gemini',
-  };
+  const has = {};
+  const masked = {};
+  for (const { name } of KEY_FIELDS) { has[name] = false; masked[name] = null; }
   if (row) {
-    for (const f of KEY_FIELDS) {
-      const v = row[f];
-      const provider = f.replace('_key', '');
-      out.has[provider] = !!v;
-      out.masked[provider] = maskKey(v);
+    for (const { field, name } of KEY_FIELDS) {
+      const v = row[field];
+      has[name] = !!v;
+      masked[name] = maskKey(v);
     }
   }
-  res.json(out);
+  res.json({ has, masked, default_llm_provider: row?.default_llm_provider || 'gemini' });
 });
 
 // 设默认 LLM provider — 注意:必须放在通用 /:field 之前,否则被它先匹配掉
@@ -54,7 +60,7 @@ router.put('/default-llm-provider', (req, res) => {
 // 保存某个 provider 的 key(给空串就清除)
 router.put('/:field', (req, res) => {
   const field = req.params.field;
-  if (!KEY_FIELDS.includes(field)) {
+  if (!FIELDS_SET.has(field)) {
     return res.status(400).json({ error: { code: 'BAD_FIELD', message: `未知 field=${field}` } });
   }
   const raw = String(req.body?.value || '').trim() || null;
@@ -73,7 +79,7 @@ router.put('/:field', (req, res) => {
 
 // 给服务端其它模块用:取明文 key(私有 API,不暴露给前端)
 export function getUserKey(userId, field) {
-  if (!KEY_FIELDS.includes(field)) return null;
+  if (!FIELDS_SET.has(field)) return null;
   const row = db.prepare(`SELECT ${field} FROM user_settings WHERE user_id=?`).get(userId);
   const v = row?.[field];
   if (!v) return null;

@@ -28,14 +28,18 @@ router.post('/', (req, res) => {
     source: bodySource,
   } = req.body || {};
 
-  const source = bodySource === 'metapi' ? 'metapi' : 'searchapi';
-  const keyField = source === 'metapi' ? 'metapi_key' : 'searchapi_key';
+  const SOURCE_MAP = {
+    metapi:    { keyField: 'metapi_key',    label: 'metapi.io' },
+    meta:      { keyField: 'meta_token',    label: 'Meta Ad Library (官方)' },
+    searchapi: { keyField: 'searchapi_key', label: 'SearchApi.io' },
+  };
+  const source = SOURCE_MAP[bodySource] ? bodySource : 'searchapi';
+  const { keyField, label: sourceLabel } = SOURCE_MAP[source];
   // 优先 user_settings,body 传的当兜底(支持旧前端 / 调试)
   const apiKey = getUserKey(req.user.id, keyField) || bodyApiKey;
   const llm = auto_tag ? (getUserLLM(req.user.id, llm_provider) || (bodyLlmKey || gemini_key ? { provider: llm_provider || 'gemini', key: bodyLlmKey || gemini_key } : null)) : null;
 
   if (!apiKey) {
-    const sourceLabel = source === 'metapi' ? 'metapi.io' : 'SearchApi.io';
     return res.status(400).json({ error: { code: 'MISSING_KEY', message: `请先在 Settings 配 ${sourceLabel} API Key` } });
   }
   if (auto_tag && !llm) {
