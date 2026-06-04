@@ -9,7 +9,7 @@
 
 ### 安全 / 权限
 
-- [ ] **`/api/img` 没挂 `requireAuth`** — `server/index.js:82`
+- [x] **`/api/img` 没挂 `requireAuth`** — `server/index.js:82` ✅ 2026-06-04 已挂 requireAuth
   - 任何陌生人能把服务器当公开图床代理，消耗带宽 + 暴露 IP
   - 修：`app.use('/api/img', requireAuth, imageProxyRouter)`
 
@@ -243,6 +243,68 @@
 
 - [ ] **normalize.ts fallback `publisher_platforms`** — `client/src/utils/normalize.ts:231`
   - 响应里其实只有 `data_sources`；fallback 不出错但容易误导
+
+---
+
+## 2026-06-04 全项目审计补充（/project-audit，4 路并行 + 回源码核实）
+
+> 本轮重点是验证上面 5 条必修的真实状态 + 挖上面没覆盖的新问题。下列均已回源码核实。
+
+### 必修状态复核
+- [x] `/api/ads` 鉴权 — **已修**（commit adf128e，`index.js:79` 挂了 requireAuth）
+- [x] 任务 SSE 跨用户监听 — **已修**（`tasks.js:238` 建连时已 `WHERE id=? AND user_id=?`）
+- [ ] `/api/img` 无 requireAuth — **仍未修**（`index.js:82`，唯一裸奔的 /api 路由）
+- [ ] `/api/llm/test` 无限流 — **仍未修**
+- [ ] 登录限流按 email — **仍未修**（`auth.js:86`）
+- [ ] metapi base URL / status 枚举 / task_id 字段 — **三条全未修**，源仍 100% 超时失败
+
+### 🔴 新必修
+
+- [x] **落地页快照 SSRF** — `server/routes/landings.js:15` → `server/workers/shopifyWorker.js:81,96` ✅ 2026-06-04 已修
+  - 新增 `server/lib/netGuard.js`（`isPublicHostname`/`isPublicUrl`），在 shopifyWorker + snapshotter 的 fetch chokepoint 拒绝内网/loopback/IP 字面量
+  - 残留：`redirect:'follow'` 下公网域名 302 跳内网未拦（DNS-rebind 同理），低风险,后续可改 manual
+
+- [x] **部署/重启吃掉所有排队任务（无恢复）** — `server/db.js:230` ✅ 2026-06-04 已修
+  - db.js 启动只把 `running` 判 failed；新增 `server/workers/recoverTasks.js`，index.js 启动后 requeue 所有 pending（apiKey 从 user_settings 重取，缺 key 才判 failed）
+  - 限制：auto_tag/auto_scrape_landing flag 未持久化,恢复只重跑核心搜索,打标需事后手动 retag
+
+### 🟠 新应修
+
+- [x] **Gemini key 经 error_logs 泄漏给 admin** — `server/llm/gemini.js:9` + `server/middleware/errorHandler.js:11` ✅ 2026-06-04 已修
+  - gemini key 改走 header `x-goog-api-key`（移出 URL query）；errorHandler 加 `redact()` 脱敏 `key=` / `enc:v1:` / authorization
+
+- [x] **删 running 任务残留孤儿广告** — `server/routes/tasks.js:158` + `server/workers/searchWorker.js:241` ✅ 2026-06-04 已修
+  - onPage 入库前检查 `isAborted` + `SELECT 1 FROM tasks WHERE id=?`，任务已删则跳过写入；pushTaskState 加 null 守卫
+
+- [x] **snapshotter 全量快照塞进 concurrency=1 主队列 → 定时饿死全站搜索** — `server/workers/snapshotter.js:167,172` ✅ 2026-06-04 已修
+  - queue.js 新增独立 `snapshotQueue`；新增 `enqueueFullSnapshot()` 带 isRunning + 队列空守卫；landings 路由 + scheduler 都改走它
+
+- [x] **前端无全局 401 处理：session 过期后全站假死** — `client/src/api/*` ✅ 2026-06-04 已修
+  - 新增 `client/src/api/httpInterceptor.ts` 全局拦截 /api/* 的 401 → 广播事件；useAuth 监听后清 user → ProtectedRoutes 跳 /login。装一次覆盖所有 fetch
+
+### 🟡 新可修
+
+- [x] **metapi 当前必然超时失败** — `metapiClient.js` ✅ 2026-06-04 部分修(⚠️仍需真 key 联调)
+  - base URL 改 `https://api.metapi.io`；成功态加 `succeeded`，失败态加 `timed_out/aborted`；task_id 优先；create/status/results 各打一次原始响应样本便于核对真实字段
+- [x] **SSE cleanup 非幂等 + `res.write` 无 try/catch** — `tasks.js` ✅ 2026-06-04 已修
+  - 抽幂等 `cleanup()`(只跑一次) + `safeWrite()`(writableEnded/异常即清理),终态走 cleanup 而非裸 res.end
+- [x] **useAdSearch 请求竞态** — `client/src/hooks/useAdSearch.ts` ✅ 2026-06-04 已修(reqId 版本号丢弃旧响应)
+- [x] **热度滑块 + FavoritesPage 搜索无 debounce** ✅ 2026-06-04 已修
+  - 新增 `useDebounce` hook;LibraryPage debounce 整个 query(250ms),FavoritesPage debounce q(300ms)
+- [x] **i18n 根因：`t()` 不支持插值** — `client/src/i18n/index.tsx` ✅ 2026-06-04 已修
+  - `t(key, params?)` 支持 `{name}` 模板替换,后续可逐步把硬编码动态文案改成带参 key
+- [x] **shopify `/products.json` 响应无大小上限** — `shopifyWorker.js` + `snapshotter.js` ✅ 2026-06-04 已修(content-length > 10MB 拒绝)
+- [~] **AbCompareModal 在 selected≠2 时仍开** — `AbCompareModal.tsx:4` 已有 `if (ads.length !== 2) return null` 守卫,**核实后非 bug**,无需改
+- [x] **AdminPage 多个 async onClick 的 reject 没接** — `AdminPage.tsx:89/92/113` ✅ 2026-06-04 已修(try/catch+alert;用户管理类本就有 try/catch)
+- [ ] **heatRebuild 每次小任务完成全表载入内存重算** — `server/heatRebuild.js:7` ⏸ **暂不改**
+  - 全量重算是语义需要(页级 distinct creatives 等统计跨该用户所有 ads,新增广告会改既有广告分数),改增量有正确性风险。正解是 Library 容忍 stale heat + 防抖批量重算,属更大改动,留后续
+
+### 架构/技术债（中长期）
+- routes 上帝文件待拆 service 层：`library.js`(796) / `tasks.js` / `searchWorker.js`
+- 重复可萃取：LLM 适配 ×4（`llm/*.js`）、extractor ×2、前端 fetch ×43 处
+- 死代码可删：`api/searchapi.ts` no-op stub、`sources.ts` 的 `meta` 死分支
+- **0 测试 0 CI**：重构前建议先给 worker 状态机 + heatScore 补最小测试
+- 依赖健康：`npm audit` 0 漏洞，版本都新
 
 ---
 
