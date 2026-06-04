@@ -1,5 +1,6 @@
 // OpenAI 兼容的 chat-completion 客户端(OpenAI 官方 + DeepSeek 都用同样接口)。
 // 返回 application/json 内容,parse 后给出。
+import { parseLooseJson } from './parseJson.js';
 
 export async function chatJSON({ baseUrl, apiKey, model, prompt, timeoutMs = 60_000, temperature = 0.1 }) {
   if (!apiKey) throw new Error('API Key 缺失');
@@ -27,12 +28,7 @@ export async function chatJSON({ baseUrl, apiKey, model, prompt, timeoutMs = 60_
     }
     const text = body?.choices?.[0]?.message?.content;
     if (!text) throw new Error('LLM 返回为空');
-    try {
-      return JSON.parse(text);
-    } catch {
-      const stripped = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-      return JSON.parse(stripped);
-    }
+    return parseLooseJson(text);
   } finally {
     clearTimeout(to);
   }

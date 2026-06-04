@@ -2,11 +2,7 @@
 // 与第三方源(SearchApi/metapi)的差异:官方 API **不返回** image_url / video_url / cta_text / cta_type,
 // 只给文案/落地域名/快照链接。是 Meta 自己的接口限制,不是 bug。
 
-function normalizeDate(s) {
-  if (!s) return null;
-  // 形如 "2024-03-15T07:00:00+0000",取日期段
-  return String(s).slice(0, 10);
-}
+import { toISODate, parseMs } from './extractorUtils.js';
 
 function joinTexts(arr) {
   if (!Array.isArray(arr)) return null;
@@ -18,8 +14,8 @@ function joinTexts(arr) {
 export function extractMetaAdRow(item, { keyword, country, taskId }) {
   const startISO = item.ad_delivery_start_time || null;
   const stopISO = item.ad_delivery_stop_time || null;
-  const startMs = startISO ? Date.parse(startISO) : null;
-  const stopMs = stopISO ? Date.parse(stopISO) : null;
+  const startMs = parseMs(startISO);
+  const stopMs = parseMs(stopISO);
   const now = Date.now();
 
   const isActive = !stopMs || stopMs > now ? 1 : 0;
@@ -58,8 +54,8 @@ export function extractMetaAdRow(item, { keyword, country, taskId }) {
     is_active: isActive,
     is_video: 0,
     total_active_seconds: totalActiveSeconds,
-    delivery_start_time: normalizeDate(startISO),
-    delivery_stop_time: isActive ? null : normalizeDate(stopISO),
+    delivery_start_time: toISODate(startISO),
+    delivery_stop_time: isActive ? null : toISODate(stopISO),
     publisher_platforms: platforms ? JSON.stringify(platforms) : null,
     countries: country ? JSON.stringify([country]) : null,
     body_text: bodyText,

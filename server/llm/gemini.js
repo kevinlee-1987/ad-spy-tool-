@@ -1,5 +1,7 @@
 // Gemini REST 直调,无 SDK 依赖。
 // 默认 gemini-2.5-flash:便宜、速度快、支持 JSON mode。
+import { parseLooseJson } from './parseJson.js';
+
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
@@ -32,13 +34,7 @@ export async function generateJSON({ apiKey, prompt, model = DEFAULT_MODEL, time
     }
     const text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Gemini 返回为空');
-    try {
-      return JSON.parse(text);
-    } catch (e) {
-      // 偶尔仍会带 ```json ... ``` 包裹
-      const stripped = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-      return JSON.parse(stripped);
-    }
+    return parseLooseJson(text);
   } finally {
     clearTimeout(to);
   }

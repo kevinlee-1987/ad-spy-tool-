@@ -1,5 +1,7 @@
 // SearchApi.io 原始广告 → DB 行字段(精简版,只抽要查询/筛选的列;完整 JSON 仍存 raw)
 
+import { toISODate } from './extractorUtils.js';
+
 const IMAGE_URL_KEYS = ['resized_image_url', 'original_image_url', 'image_url'];
 const VIDEO_THUMB_KEYS = [
   'video_preview_image_url',
@@ -18,16 +20,6 @@ function pickFirst(obj, keys) {
     const v = obj[k];
     if (typeof v === 'string' && v) return v;
   }
-  return undefined;
-}
-
-function normalizeDate(d) {
-  if (d == null) return undefined;
-  if (typeof d === 'number') {
-    const ms = d > 10_000_000_000 ? d : d * 1000;
-    return new Date(ms).toISOString().slice(0, 10);
-  }
-  if (typeof d === 'string') return d.slice(0, 10);
   return undefined;
 }
 
@@ -64,8 +56,8 @@ export function extractAdRow(item, { keyword, country, taskId }) {
     is_active: item.is_active ? 1 : 0,
     is_video: isVideo,
     total_active_seconds: typeof item.total_active_time === 'number' ? item.total_active_time : null,
-    delivery_start_time: normalizeDate(item.start_date) || null,
-    delivery_stop_time: item.is_active ? null : normalizeDate(item.end_date) || null,
+    delivery_start_time: toISODate(item.start_date),
+    delivery_stop_time: item.is_active ? null : toISODate(item.end_date),
     publisher_platforms: item.publisher_platform ? JSON.stringify(item.publisher_platform) : null,
     countries: country ? JSON.stringify([country]) : null,
     body_text: snap.body?.text || null,

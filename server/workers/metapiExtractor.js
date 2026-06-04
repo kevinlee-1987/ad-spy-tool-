@@ -19,25 +19,7 @@
 //
 // 注:cta_type metapi 不返回,留 null
 
-function isoDate(v) {
-  if (!v) return null;
-  if (typeof v === 'string') return v.slice(0, 10);
-  if (typeof v === 'number') {
-    const ms = v > 10_000_000_000 ? v : v * 1000;
-    return new Date(ms).toISOString().slice(0, 10);
-  }
-  return null;
-}
-
-function parseMs(v) {
-  if (!v) return null;
-  if (typeof v === 'string') {
-    const t = Date.parse(v);
-    return Number.isFinite(t) ? t : null;
-  }
-  if (typeof v === 'number') return v > 10_000_000_000 ? v : v * 1000;
-  return null;
-}
+import { toISODate, parseMs } from './extractorUtils.js';
 
 export function extractMetapiAdRow(item, { keyword, country, taskId }) {
   const adId = String(item.provider_id || item.id || item.ad_id || '').trim();
@@ -84,8 +66,8 @@ export function extractMetapiAdRow(item, { keyword, country, taskId }) {
     is_active: isActive,
     is_video: isVideo,
     total_active_seconds: totalActiveSeconds,
-    delivery_start_time: isoDate(item.delivery_start_time),
-    delivery_stop_time: isoDate(item.delivery_stop_time),
+    delivery_start_time: toISODate(item.delivery_start_time),
+    delivery_stop_time: toISODate(item.delivery_stop_time),
     publisher_platforms: platforms ? JSON.stringify(platforms) : null,
     countries: countriesArr ? JSON.stringify(countriesArr) : null,
     body_text: body || null,
