@@ -1,8 +1,10 @@
 import db from '../db.js';
-import { bus, LOG_EVT, taskQueue } from '../queue.js';
+import { bus, LOG_EVT, snapshotQueue } from '../queue.js';
+import { isPublicUrl } from '../lib/netGuard.js';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; AdSpyToolBot/0.1)';
 const REQ_TIMEOUT = 15_000;
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 防恶意 domain 返超大 body 撑爆内存
 const PAGE_DELAY_MS = 1500;
 const DOMAIN_DELAY_MS = 500;
 const MAX_PAGES = 10;
@@ -15,6 +17,7 @@ function log(msg, level = 'info') {
 }
 
 async function fetchJSON(url) {
+  if (!isPublicUrl(url)) return null;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), REQ_TIMEOUT);
   try {
@@ -24,6 +27,7 @@ async function fetchJSON(url) {
       redirect: 'follow',
     });
     if (!res.ok) return null;
+    if (Number(res.headers.get('content-length') || 0) > MAX_RESPONSE_BYTES) return null;
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('json')) return null;
     return await res.json().catch(() => null);
@@ -152,6 +156,25 @@ export async function snapshotAllShopifyDomains({ minIntervalMs = 20 * 3600_000 
   return { total: domains.length, done, skipped, failed };
 }
 
+// 全量快照入队:用独立 snapshotQueue,且加 isRunning 守卫——上一轮没跑完不重复入队,
+// 否则 setInterval 每 24h 无条件 add 会在长任务上堆积重复全量快照。
+let _snapshotRunning = false;
+export function enqueueFullSnapshot(opts = {}) {
+  if (_snapshotRunning || snapshotQueue.size > 0 || snapshotQueue.pending > 0) {
+    log('上一轮全量快照还在跑,跳过本轮入队');
+    return false;
+  }
+  snapshotQueue.add(async () => {
+    _snapshotRunning = true;
+    try {
+      await snapshotAllShopifyDomains({ minIntervalMs: 20 * 3600_000, ...opts });
+    } finally {
+      _snapshotRunning = false;
+    }
+  });
+  return true;
+}
+
 // 启动后台调度:每 N 小时一次。启动时如果 >= 20h 没快照,先跑一次。
 let _scheduled = false;
 export function startScheduler({ intervalHours = 24 } = {}) {
@@ -163,14 +186,10 @@ export function startScheduler({ intervalHours = 24 } = {}) {
   const sinceLast = last ? Date.now() - last.captured_at : Infinity;
   // 启动延迟 30 秒,避免抢占启动期资源
   setTimeout(() => {
-    if (sinceLast >= 20 * 3600_000) {
-      taskQueue.add(() => snapshotAllShopifyDomains({ minIntervalMs: 20 * 3600_000 }));
-    }
+    if (sinceLast >= 20 * 3600_000) enqueueFullSnapshot();
   }, 30_000);
 
-  setInterval(() => {
-    taskQueue.add(() => snapshotAllShopifyDomains({ minIntervalMs: 20 * 3600_000 }));
-  }, intervalMs);
+  setInterval(() => enqueueFullSnapshot(), intervalMs);
 
   console.log(`[snapshotter] scheduled every ${intervalHours}h (start in 30s if needed)`);
 }

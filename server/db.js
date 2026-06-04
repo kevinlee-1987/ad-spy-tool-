@@ -226,9 +226,10 @@ addColumnIfMissing('user_settings', 'metapi_key', 'TEXT');
 addColumnIfMissing('user_settings', 'meta_token', 'TEXT');
 addColumnIfMissing('tasks', 'source', "TEXT NOT NULL DEFAULT 'searchapi'");
 
-// 启动时把所有 running/pending 任务标记为 failed(服务器崩了的任务不会永远卡)
-const stale = db.prepare(`UPDATE tasks SET status='failed', error='服务器重启,任务中断', finished_at=? WHERE status IN ('running','pending')`).run(Date.now());
-if (stale.changes > 0) console.log(`[db] 清理 ${stale.changes} 个崩溃残留的 running/pending 任务`);
+// 启动时:running 任务的中间态已脏(部分 ads 已入库),标 failed;pending 任务还没开跑,
+// 留着由 recoverPendingTasks() 在 server 启动后重新入队(否则一次 pm2:reload 就吃掉所有排队任务)。
+const stale = db.prepare(`UPDATE tasks SET status='failed', error='服务器重启,任务中断', finished_at=? WHERE status='running'`).run(Date.now());
+if (stale.changes > 0) console.log(`[db] 清理 ${stale.changes} 个崩溃残留的 running 任务`);
 
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id);

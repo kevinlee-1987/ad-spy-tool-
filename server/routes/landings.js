@@ -1,15 +1,15 @@
 import { Router } from 'express';
 import db from '../db.js';
-import { taskQueue, bus, LOG_EVT } from '../queue.js';
-import { snapshotAllShopifyDomains, snapshotDomain } from '../workers/snapshotter.js';
+import { snapshotQueue, bus, LOG_EVT } from '../queue.js';
+import { enqueueFullSnapshot, snapshotDomain } from '../workers/snapshotter.js';
 
 const router = Router();
 
 // 手动触发全量快照(后台跑,立即返回)
 router.post('/snapshot-all', (req, res) => {
   const force = req.body?.force === true;
-  taskQueue.add(() => snapshotAllShopifyDomains({ minIntervalMs: force ? 0 : 20 * 3600_000 }));
-  res.json({ ok: true, queued: true });
+  const queued = enqueueFullSnapshot({ minIntervalMs: force ? 0 : 20 * 3600_000 });
+  res.json({ ok: true, queued });
 });
 
 // 单 domain 立刻快照(同步等结果)
@@ -126,7 +126,7 @@ router.get('/snapshot-stream', (req, res) => {
   res.flushHeaders?.();
 
   // 启动时立刻发当前队列状态
-  res.write(`event: queue\ndata: ${JSON.stringify({ size: taskQueue.size, pending: taskQueue.pending })}\n\n`);
+  res.write(`event: queue\ndata: ${JSON.stringify({ size: snapshotQueue.size, pending: snapshotQueue.pending })}\n\n`);
 
   const onLog = (p) => {
     if (p.id !== 'snapshot') return;
@@ -135,7 +135,7 @@ router.get('/snapshot-stream', (req, res) => {
   bus.on(LOG_EVT, onLog);
 
   const ping = setInterval(() => {
-    res.write(`event: queue\ndata: ${JSON.stringify({ size: taskQueue.size, pending: taskQueue.pending })}\n\n`);
+    res.write(`event: queue\ndata: ${JSON.stringify({ size: snapshotQueue.size, pending: snapshotQueue.pending })}\n\n`);
   }, 5000);
 
   req.on('close', () => {

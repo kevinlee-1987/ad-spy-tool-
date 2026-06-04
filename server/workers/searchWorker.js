@@ -54,6 +54,7 @@ ON CONFLICT(ad_id) DO UPDATE SET
 `);
 
 function pushTaskState(task) {
+  if (!task) return; // 任务可能已被删除,SELECT 返 undefined,别再 emit
   bus.emit(TASK_EVT, {
     id: task.id,
     status: task.status,
@@ -230,6 +231,8 @@ export async function runSearchTask(taskId, apiKey, source = 'searchapi') {
 
   // upsert 单页 — extractor 与 idGetter 由 caller 传(让两种 source 复用同一段入库 + 进度上报)
   function onPage(items, extractor, idGetter) {
+    // 任务可能在抓取途中被删除(删除会先 abort 再删行)。删了就别再写,否则 ads 表无外键会留下孤儿广告。
+    if (isAborted(taskId) || !db.prepare('SELECT 1 FROM tasks WHERE id=?').get(taskId)) return;
     const insertMany = db.transaction((rows) => {
       let added = 0;
       for (const item of rows) {

@@ -235,36 +235,48 @@ router.get('/:id/stream', (req, res) => {
   });
   res.flushHeaders?.();
 
+  let closed = false;
+  // 幂等清理:无论是客户端断开、终态结束、还是 write 失败,都只跑一次
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(ping);
+    bus.off(TASK_EVT, onTask);
+    bus.off(LOG_EVT, onLog);
+    sseDisconnect(req.user.id);
+    try { res.end(); } catch { /* already ended */ }
+  };
+  // 安全写:连接已关 / write-after-end 不再抛未捕获异常拖垮进程
+  const safeWrite = (chunk) => {
+    if (closed || res.writableEnded) return;
+    try { res.write(chunk); } catch { cleanup(); }
+  };
+
   const snapshot = db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(taskId, req.user.id);
   if (!snapshot) {
     res.write(`event: error\ndata: ${JSON.stringify({ msg: 'task not found' })}\n\n`);
     return res.end();
   }
-  res.write(`event: snapshot\ndata: ${JSON.stringify(serialize(snapshot))}\n\n`);
 
   const onTask = (p) => {
     if (p.id !== taskId) return;
-    res.write(`event: progress\ndata: ${JSON.stringify(p)}\n\n`);
+    safeWrite(`event: progress\ndata: ${JSON.stringify(p)}\n\n`);
     if (p.status === 'done' || p.status === 'failed') {
-      // 让客户端能收到末状态再断
-      setTimeout(() => res.end(), 50);
+      // 让客户端能收到末状态再断,然后幂等清理
+      setTimeout(cleanup, 50);
     }
   };
   const onLog = (p) => {
     if (p.id !== taskId) return;
-    res.write(`event: log\ndata: ${JSON.stringify(p)}\n\n`);
+    safeWrite(`event: log\ndata: ${JSON.stringify(p)}\n\n`);
   };
 
   bus.on(TASK_EVT, onTask);
   bus.on(LOG_EVT, onLog);
 
-  const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
-  req.on('close', () => {
-    clearInterval(ping);
-    bus.off(TASK_EVT, onTask);
-    bus.off(LOG_EVT, onLog);
-    sseDisconnect(req.user.id);
-  });
+  const ping = setInterval(() => safeWrite(': ping\n\n'), 25_000);
+  res.write(`event: snapshot\ndata: ${JSON.stringify(serialize(snapshot))}\n\n`);
+  req.on('close', cleanup);
 });
 
 function progressOf(taskId) {

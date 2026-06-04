@@ -8,11 +8,19 @@
 //
 // 字段映射猜测自首页 sample + /api-docs 描述,真实 API 接通后可能需要微调
 
-const METAPI_BASE = process.env.METAPI_BASE || 'https://metapi.io';
+const METAPI_BASE = process.env.METAPI_BASE || 'https://api.metapi.io';
 const POLL_INTERVAL_MS = 5000;
 const POLL_MAX_ITERS = 60; // 5 分钟超时
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 首次真实调用时把原始响应打一次,方便核对真实字段名(base URL/status/字段都还没用真 key 验过)
+let _rawLogged = { create: false, status: false, results: false };
+function logRawOnce(kind, json) {
+  if (_rawLogged[kind]) return;
+  _rawLogged[kind] = true;
+  console.log(`[metapi] ${kind} 原始响应样本:`, JSON.stringify(json).slice(0, 800));
+}
 
 async function metapiFetch(path, { apiKey, method = 'GET', body, timeoutMs = 30_000 } = {}) {
   const controller = new AbortController();
@@ -52,13 +60,16 @@ export async function createTask({ apiKey, keyword, country, activeStatus, media
   // 删 undefined
   for (const k of Object.keys(body)) if (body[k] === undefined) delete body[k];
   const json = await metapiFetch('/v1/tasks', { apiKey, method: 'POST', body });
-  const uuid = json.uuid || json.id || json.task_id || json.data?.uuid;
-  if (!uuid) throw new Error(`metapi.io 创建任务无 uuid: ${JSON.stringify(json).slice(0, 200)}`);
+  logRawOnce('create', json);
+  // 文档字段是 task_id,优先它;其余作兼容兜底
+  const uuid = json.task_id || json.uuid || json.id || json.data?.task_id || json.data?.uuid;
+  if (!uuid) throw new Error(`metapi.io 创建任务无 task_id: ${JSON.stringify(json).slice(0, 200)}`);
   return uuid;
 }
 
 export async function pollTask({ apiKey, uuid }) {
   const json = await metapiFetch(`/v1/tasks/${uuid}/status`, { apiKey });
+  logRawOnce('status', json);
   // 兼容多种字段命名
   const status = json.status || json.state || json.data?.status;
   return { status, raw: json };
@@ -66,6 +77,7 @@ export async function pollTask({ apiKey, uuid }) {
 
 export async function fetchResults({ apiKey, uuid, offset = 0, limit = 100 }) {
   const json = await metapiFetch(`/v1/tasks/${uuid}/results?offset=${offset}&limit=${limit}`, { apiKey });
+  logRawOnce('results', json);
   // 兼容 { data: [...], pagination: { has_more } } 或直接数组
   if (Array.isArray(json)) return { ads: json, hasMore: json.length === limit };
   const ads = json.data || json.ads || json.results || [];
@@ -90,8 +102,10 @@ export async function waitForTask({ apiKey, uuid, isAborted = () => false }) {
     }
     const { status } = await pollTask({ apiKey, uuid });
     const s = String(status || '').toLowerCase();
-    if (s === 'done' || s === 'completed' || s === 'success' || s === 'finished') return;
-    if (s === 'failed' || s === 'error' || s === 'cancelled' || s === 'canceled') {
+    // 文档成功态是 succeeded;done/completed/... 作兼容
+    if (['succeeded', 'done', 'completed', 'success', 'finished'].includes(s)) return;
+    // 文档失败态:failed/timed_out/aborted
+    if (['failed', 'error', 'timed_out', 'aborted', 'cancelled', 'canceled'].includes(s)) {
       throw new Error(`metapi.io 任务失败: status=${status}`);
     }
     await sleep(POLL_INTERVAL_MS);

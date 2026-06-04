@@ -1,8 +1,11 @@
 import PQueue from 'p-queue';
 import { EventEmitter } from 'node:events';
 
-// 全局单例:任务串行跑(SearchApi.io 用配额,并发跑没好处)
+// 全局单例:用户搜索任务串行跑(SearchApi.io 用配额,并发跑没好处)
 export const taskQueue = new PQueue({ concurrency: 1 });
+
+// 落地页全量快照专用队列:与用户任务隔离,否则定时全量快照(可跑数小时)会饿死所有人的搜索
+export const snapshotQueue = new PQueue({ concurrency: 1 });
 
 // 进度事件总线:routes 里挂 SSE,worker 里 emit
 export const bus = new EventEmitter();

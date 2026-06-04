@@ -1,8 +1,10 @@
 import db from '../db.js';
 import { bus, LOG_EVT } from '../queue.js';
+import { isPublicUrl } from '../lib/netGuard.js';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; AdSpyToolBot/0.1)';
 const REQ_TIMEOUT = 15_000;
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 防恶意 domain 返超大 body 撑爆内存
 const REQ_DELAY_MS = 1500;            // 同一域名翻页之间
 const DOMAIN_DELAY_MS = 500;          // 不同域名之间
 const MAX_PAGES = 10;                 // Shopify 翻页上限(250/页 × 10 = 2500 个产品,Shopify 硬上限)
@@ -37,6 +39,7 @@ export function productHandleOf(url) {
 }
 
 async function fetchJSON(url) {
+  if (!isPublicUrl(url)) return { ok: false, status: 0, reason: 'blocked: 非公网地址' };
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), REQ_TIMEOUT);
   try {
@@ -46,6 +49,9 @@ async function fetchJSON(url) {
       redirect: 'follow',
     });
     if (!res.ok) return { ok: false, status: res.status };
+    if (Number(res.headers.get('content-length') || 0) > MAX_RESPONSE_BYTES) {
+      return { ok: false, status: 413, reason: 'too-large' };
+    }
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('json')) return { ok: false, status: 415, reason: 'not-json' };
     const body = await res.json().catch(() => null);
@@ -58,6 +64,7 @@ async function fetchJSON(url) {
 }
 
 async function fetchHTML(url) {
+  if (!isPublicUrl(url)) return { ok: false, status: 0, reason: 'blocked: 非公网地址' };
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), REQ_TIMEOUT);
   try {

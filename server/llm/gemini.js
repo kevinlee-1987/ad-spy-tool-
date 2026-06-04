@@ -6,14 +6,15 @@ const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 export async function generateJSON({ apiKey, prompt, model = DEFAULT_MODEL, timeoutMs = 60_000 }) {
   if (!apiKey) throw new Error('Gemini API Key 缺失');
 
-  const url = `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // key 走 header 而非 URL query:否则 fetch 出错时含 key 的 URL 会进 error message/stack 落库
+  const url = `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`;
   const controller = new AbortController();
   const to = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: controller.signal,
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],

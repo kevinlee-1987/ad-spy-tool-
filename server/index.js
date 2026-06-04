@@ -17,6 +17,7 @@ import settingsRouter from './routes/settings.js';
 import adminRouter from './routes/admin.js';
 import './db.js';
 import { startScheduler } from './workers/snapshotter.js';
+import { recoverPendingTasks } from './workers/recoverTasks.js';
 import authRouter, { sessionMiddleware, loadUser, requireAuth, requireAdmin } from './auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -79,7 +80,7 @@ app.use('/api/auth', authRouter);
 app.use('/api', requireAuth, proxyRouter);
 app.use('/api/searchapi', requireAuth, searchapiRouter);
 app.use('/api/metapi', requireAuth, metapiRouter);
-app.use('/api/img', imageProxyRouter);
+app.use('/api/img', requireAuth, imageProxyRouter);
 app.use('/api/tasks', requireAuth, tasksRouter);
 app.use('/api/library', requireAuth, libraryRouter);
 app.use('/api/llm', requireAuth, llmRouter);
@@ -105,4 +106,5 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`[ad-spy-tool] listening on 0.0.0.0:${PORT}`);
   console.log(`[ad-spy-tool] CORS allow: localhost + LAN (192.168/10/172.16-31).x.x:5173`);
   startScheduler({ intervalHours: Number(process.env.SNAPSHOT_INTERVAL_HOURS) || 24 });
+  recoverPendingTasks();
 });
