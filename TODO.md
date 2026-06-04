@@ -300,11 +300,49 @@
   - 全量重算是语义需要(页级 distinct creatives 等统计跨该用户所有 ads,新增广告会改既有广告分数),改增量有正确性风险。正解是 Library 容忍 stale heat + 防抖批量重算,属更大改动,留后续
 
 ### 架构/技术债（中长期）
-- routes 上帝文件待拆 service 层：`library.js`(796) / `tasks.js` / `searchWorker.js`
-- 重复可萃取：LLM 适配 ×4（`llm/*.js`）、extractor ×2、前端 fetch ×43 处
-- 死代码可删：`api/searchapi.ts` no-op stub、`sources.ts` 的 `meta` 死分支
-- **0 测试 0 CI**：重构前建议先给 worker 状态机 + heatScore 补最小测试
-- 依赖健康：`npm audit` 0 漏洞，版本都新
+- [x] **重复可萃取:LLM 适配 + extractor** ✅ 2026-06-04 已做
+  - extractor ×3 共用 `workers/extractorUtils.js`(toISODate/parseMs);LLM 抽 `llm/parseJson.js` + openai/deepseek 合并成 `llm/index.js` 的 COMPAT 表(删 2 文件)
+- [x] **补最小测试(重构安全网)** ✅ 2026-06-04 已做
+  - Node 内置 test runner;`heatScore` + `extractorUtils` + `libraryQuery` 共 22 用例;`npm test --prefix server`
+- [~] **拆 service 层** 进行中
+  - [x] `library.js` 查询编译(compileConditions/compileSort)→ `services/libraryQuery.js` + 单测(796→711 行)
+  - [ ] `library.js` 剩余 DB 耦合逻辑(listAds 补 landing+heat / dashboard 缓存 / facets / 关键词分析)→ LibraryService
+  - [ ] `tasks.js`(344 行,路由+调度+SSE 混)→ TaskService
+  - [ ] `searchWorker.js`(source 分发 → strategy 模式)
+- 前端 fetch 统一:已抽 `httpInterceptor`(401),错误/解析统一的 `apiFetch` 待做
+- 死代码可删:`api/searchapi.ts` no-op stub、`sources.ts` 的 `meta` 死分支
+- 依赖健康:`npm audit` 0 漏洞,版本都新
+
+---
+
+## 剩余待办汇总（2026-06-04 截止,按优先级）
+
+> 本轮(/project-audit + 修复 + 重构)已处理 🔴🟠🟡 全部 + extractor/LLM 去重 + 测试 + library 查询编译抽离。以下是明确留到后续的:
+
+### 优先(有外部依赖/影响功能)
+- [ ] **metapi 真 key 联调** —— base URL/状态枚举/字段名已按文档校正并加原始响应采样,但**从未真实跑通**。拿到 key 跑一次任务,看 `pm2 logs` 的 `[metapi] create/status/results 原始响应样本`,对字段后固化(去掉兜底猜测)
+- [ ] **登录限流按 email 可被 DoS** — `auth.js:86`(必修遗留,改 IP 维度)
+- [ ] **`/api/llm/test` 无 per-user 限流** — 可刷爆 LLM 配额
+
+### 架构重构(风险高,建议先搭集成测试)
+- [ ] 拆 LibraryService / TaskService / searchWorker strategy(见上"架构/技术债")
+- [ ] 拆前先让 `db` 支持内存库,写 listAds/dashboard 集成测试做安全网
+
+### 🟢 细节项(独立、低风险,可随时挑做)
+- [ ] CSV 导出行末改 CRLF — `utils/export.ts`
+- [ ] `trust proxy` 按部署改具体网段 — `index.js:30`
+- [ ] facets.platforms 全表扫 + 假命中 → 写入时冗余 domain 列+索引 — `library.js`
+- [ ] `_dashboardCache` 无上限 → 加 LRU — `library.js`
+- [ ] listAds post-filter `fetchLimit=2000` 截断 → 热度列下推 SQL
+- [ ] SQL `IN` 数组未 cap 长度 → cap 100
+- [ ] `tasks.js` 日志打用户 email(PII)→ 脱敏
+- [ ] 老库 `user_id=NULL` 孤儿数据 → admin 加"回填到我"按钮
+- [ ] EventSource 收到 error 即 close → 只在真 CLOSED 才停 — `api/tasks.ts`
+- [ ] `Notification.requestPermission` 进页就请求 → 挪到首次提交任务后
+- [ ] i18n 覆盖率:导航/多页面硬编码文案 → 用已支持插值的 `t(key, params)` 逐步替换
+- [ ] heatRebuild 全表重算 → Library 容忍 stale + 防抖批量重算(较大改动)
+- [ ] 前端统一 `apiFetch`(错误/解析)
+- [ ] CSRF / session.regenerate / app.db chmod 600 等剩余 🟡 安全项(见上文各条)
 
 ---
 
