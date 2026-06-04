@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { getMe, login as apiLogin, logout as apiLogout, signup as apiSignup, type AuthUser } from '../api/auth';
+import { AUTH_UNAUTHORIZED_EVENT } from '../api/httpInterceptor';
 
 interface AuthCtx {
   user: AuthUser | null;
@@ -28,6 +29,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh().finally(() => setLoading(false));
   }, [refresh]);
+
+  // 任一 /api/* 请求 401 → session 失效,清空用户(ProtectedRoutes 会跳 /login)
+  useEffect(() => {
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     const u = await apiLogin(email, password);

@@ -86,10 +86,10 @@ function AnnouncementsPanel() {
             <span className="flex-1 text-sm text-slate-800">{a.message}</span>
             <span className="text-xs text-slate-400 tnum">{new Date(a.created_at).toLocaleString()}</span>
             <button
-              onClick={async () => { await setAnnouncementActive(a.id, !a.active); refresh(); }}
+              onClick={async () => { try { await setAnnouncementActive(a.id, !a.active); refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); } }}
               className="text-xs text-slate-600 hover:text-slate-900"
             >{a.active ? '隐藏' : '激活'}</button>
-            <button onClick={async () => { if (confirm('删除?')) { await deleteAnnouncement(a.id); refresh(); } }} className="text-xs text-rose-600 hover:text-rose-800">删除</button>
+            <button onClick={async () => { if (confirm('删除?')) { try { await deleteAnnouncement(a.id); refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); } } }} className="text-xs text-rose-600 hover:text-rose-800">删除</button>
           </div>
         ))}
       </div>
@@ -110,7 +110,7 @@ function ErrorsPanel() {
       <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
         <span>近 100 条 5xx 错误</span>
         <button
-          onClick={async () => { if (confirm('清理 7 天前的错误日志?')) { await clearOldErrors(); refresh(); } }}
+          onClick={async () => { if (confirm('清理 7 天前的错误日志?')) { try { await clearOldErrors(); refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); } } }}
           className="text-slate-600 hover:text-slate-900"
         >清理 7 天前</button>
       </div>

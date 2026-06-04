@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
 import LibraryCard from '../components/LibraryCard';
 import { useFavorites } from '../hooks/useFavorites';
+import { useDebounce } from '../hooks/useDebounce';
 import { useI18n } from '../i18n';
 import { listAds, type LibraryAd } from '../api/library';
 
@@ -29,6 +30,7 @@ export default function FavoritesPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [q, setQ] = useState('');
+  const dq = useDebounce(q, 300);
   const [sortBy, setSortBy] = useState('heat:desc');
   const [level, setLevel] = useState('');
 
@@ -44,7 +46,7 @@ export default function FavoritesPage() {
       ad_ids: favIds,
       sort_by: sortBy,
       ...(level ? { heat_level: [level] } : {}),
-      ...(q ? { q } : {}),
+      ...(dq ? { q: dq } : {}),
       limit: 200,
     })
       .then((r) => {
@@ -59,7 +61,7 @@ export default function FavoritesPage() {
     return () => {
       cancelled = true;
     };
-  }, [favIds, sortBy, level, q]);
+  }, [favIds, sortBy, level, dq]);
 
   // 库里查不到的(可能是从老 SearchPage 收藏、不在 ads 表里):提示用户
   const missing = favIds.length - ads.length;

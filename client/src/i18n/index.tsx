@@ -9,7 +9,13 @@ const STORAGE_KEY = 'ad_spy_tool.lang';
 interface I18nContextValue {
   lang: Lang;
   setLang: (l: Lang) => void;
-  t: (key: string) => string;
+  t: (key: string, params?: Record<string, string | number>) => string;
+}
+
+// 把 "已选 {n} 条" + { n: 3 } 渲染成 "已选 3 条"
+function interpolate(tpl: string, params?: Record<string, string | number>): string {
+  if (!params) return tpl;
+  return tpl.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
@@ -35,11 +41,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const t = useCallback(
-    (key: string) => {
+    (key: string, params?: Record<string, string | number>) => {
       const v = get(dicts[lang], key);
-      if (typeof v === 'string') return v;
+      if (typeof v === 'string') return interpolate(v, params);
       const fallback = get(dicts.zh, key);
-      return typeof fallback === 'string' ? fallback : key;
+      return typeof fallback === 'string' ? interpolate(fallback, params) : key;
     },
     [lang],
   );

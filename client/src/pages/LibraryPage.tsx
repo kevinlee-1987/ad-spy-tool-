@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
+import { useDebounce } from '../hooks/useDebounce';
 import { COUNTRIES } from '../utils/countries';
 import {
   listAds,
@@ -154,12 +155,15 @@ export default function LibraryPage() {
     return { ...q, ...extraCond };
   }, [state, extraCond]);
 
+  // debounce 整个 query:热度滑块拖动 / 文本搜索等连续变化合并成一次请求
+  const debouncedQuery = useDebounce(query, 250);
+
   const fetchAds = useCallback(
     async (nextOffset = 0, append = false) => {
       setLoading(true);
       setError(null);
       try {
-        const data = await listAds({ ...query, offset: nextOffset, limit: PAGE_SIZE });
+        const data = await listAds({ ...debouncedQuery, offset: nextOffset, limit: PAGE_SIZE });
         setTotal(data.total);
         setOffset(nextOffset);
         setAds((prev) => (append ? [...prev, ...data.data] : data.data));
@@ -169,7 +173,7 @@ export default function LibraryPage() {
         setLoading(false);
       }
     },
-    [query],
+    [debouncedQuery],
   );
 
   useEffect(() => {
