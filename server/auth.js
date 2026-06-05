@@ -103,6 +103,12 @@ function regenerateSession(req) {
   return new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
 }
 
+// 改密码/管理员重置后踢掉该用户的其他 session(exceptSid 留着当前设备)
+export function destroyUserSessions(userId, exceptSid = '') {
+  return db.prepare(`DELETE FROM sessions WHERE json_extract(sess, '$.userId') = ? AND sid <> ?`)
+    .run(userId, exceptSid).changes;
+}
+
 router.post('/signup', authLimiter, async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
@@ -214,7 +220,17 @@ router.post('/logout', (req, res) => {
   req.session.destroy(() => res.json({ ok: true }));
 });
 
-router.post('/change-password', async (req, res) => {
+// session 被盗场景下旧密码也可能被试,按用户限流
+const pwdLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: RATE_MSG,
+  keyGenerator: (req) => `pwd:${req.user?.id || req.ip}`,
+});
+
+router.post('/change-password', pwdLimiter, async (req, res) => {
   if (!req.user) return res.status(401).json({ error: { code: 'UNAUTHENTICATED' } });
   const oldPwd = String(req.body?.old_password || '');
   const newPwd = String(req.body?.new_password || '');
@@ -225,6 +241,7 @@ router.post('/change-password', async (req, res) => {
   if (!ok) return res.status(401).json({ error: { code: 'BAD_OLD', message: '旧密码错' } });
   const hash = await bcrypt.hash(newPwd, 10);
   db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, req.user.id);
+  destroyUserSessions(req.user.id, req.session.id);
   res.json({ ok: true });
 });
 

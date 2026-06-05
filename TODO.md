@@ -56,9 +56,9 @@
 
 ### 安全 / 数据
 
-- [ ] **CSRF 没做** — 全栈
-  - 依赖 `sameSite:'lax'`，状态变更接口（删用户等）仍有风险
-  - 修：状态变更加 CSRF token，或 session cookie 换 `sameSite:'strict'`
+- [x] **CSRF 没做** — ✅ 2026-06-05 评估后关闭,不加 token
+  - 双层已覆盖:`sameSite:'lax'` 下跨站 POST/PUT/DELETE 不带 cookie;且 `index.js` 动态 CORS 在路由前拒掉非法 Origin(现代浏览器跨站 POST 必带 Origin 头)
+  - 状态变更接口全是 POST/PUT/DELETE,无 GET 副作用路由
 
 - [x] **login/signup 后没 `session.regenerate()`** — `server/auth.js` ✅ 2026-06-05 已修
   - 登录/注册成功后先 `regenerateSession(req)` 再写 userId
@@ -341,7 +341,8 @@
 - [ ] i18n 覆盖率:导航/多页面硬编码文案 → 用已支持插值的 `t(key, params)` 逐步替换
 - [ ] heatRebuild 全表重算 → Library 容忍 stale + 防抖批量重算(较大改动)
 - [ ] 前端统一 `apiFetch`(错误/解析)
-- [ ] CSRF / app.db chmod 600 等剩余 🟡 安全项(见上文各条;session.regenerate 已于 2026-06-05 修)
+- [ ] app.db chmod 600 等剩余 🟡 安全项(见上文各条)
+  - 2026-06-05 已处理:session.regenerate、CSRF(评估后关闭,lax+Origin 双层已覆盖)、change-password 限流、改密码/admin 重置/删用户踢 session
 
 ---
 

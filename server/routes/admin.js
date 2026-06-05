@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { nanoid } from 'nanoid';
 import db from '../db.js';
+import { destroyUserSessions } from '../auth.js';
 
 const router = Router();
 
@@ -94,6 +95,7 @@ router.delete('/users/:id', (req, res) => {
     db.prepare('DELETE FROM filter_presets WHERE user_id=?').run(req.params.id);
     db.prepare('DELETE FROM user_settings WHERE user_id=?').run(req.params.id);
     db.prepare('DELETE FROM users WHERE id=?').run(req.params.id);
+    destroyUserSessions(req.params.id);
   });
   txn();
   res.json({ ok: true });
@@ -125,6 +127,8 @@ router.put('/users/:id/password', async (req, res) => {
   if (!u) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
   const hash = await bcrypt.hash(password, 10);
   db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, req.params.id);
+  // 重置密码多半是账号出事,把该用户所有登录态全踢掉
+  destroyUserSessions(req.params.id);
   res.json({ ok: true });
 });
 
