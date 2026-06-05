@@ -104,13 +104,13 @@ workers/searchWorker.js
 
 所有审查发现的 bug 和改进点已写入仓库根目录的 **[TODO.md](./TODO.md)**，按 🔴 必修 / 🟡 应修 / 🟢 可修 分级。
 
-**当前最关键的 5 条**（必修）：
+**当前最关键的几条**（必修，2026-06-05 复核）：
 
-1. `/api/img` `/api/ads` `/api/llm/test` 三个路由没挂 `requireAuth` 或限流
-2. metapi.io 接入的 Base URL / status 枚举 / task_id 字段名 都是猜的，**未真实调用过**，接入即爆
-3. 任务 SSE 流只校验 taskId 不校验归属，跨用户可监听
-4. 全局任务队列 `concurrency=1`，多用户互相阻塞
-5. 登录限流按 email，可被用任意 email DoS 别人账号
+1. `/api/llm/test` 登录后无限流，可刷爆 LLM 配额
+2. metapi.io 接入已按文档校正字段，但**从未拿真 key 联调过**，需跑通一次后固化
+3. 全局任务队列 `concurrency=1`，多用户互相阻塞
+
+已修不要再报：`/api/ads`/`/api/img` 鉴权、任务 SSE 跨用户、登录/注册限流（IP 20/分 + IP+email 5/分 双维度）、session fixation、邀请码并发复用。
 
 ---
 

@@ -25,9 +25,9 @@
   - 只校验 `taskId` 不校验归属。知道别人 12 字符 nanoid 即可订阅其 progress/log（含 keyword 等）
   - 修：在 onTask/onLog 里二次校验 `taskBelongsTo(req.user.id)`
 
-- [ ] **登录限流按 email** — `server/auth.js:80-90`
-  - 攻击者用任意 email 触发别人账号 5/分钟限流 → 永久 DoS
-  - 修：改 IP+email 组合，或只按 IP+UA
+- [x] **登录限流按 email** — `server/auth.js` ✅ 2026-06-05 已修
+  - 改为双维度：IP 总量 20/分钟（防换 email 密码喷洒）+ IP+email 组合 5/分钟（防单账号爆破）
+  - 攻击者从自己 IP 锁不住受害者的 email，已冒烟验证
 
 ### metapi.io 接入
 
@@ -60,9 +60,8 @@
   - 依赖 `sameSite:'lax'`，状态变更接口（删用户等）仍有风险
   - 修：状态变更加 CSRF token，或 session cookie 换 `sameSite:'strict'`
 
-- [ ] **login/signup 后没 `session.regenerate()`** — `server/auth.js:142, 171`
-  - session fixation 风险
-  - 修：登录成功前调 `req.session.regenerate(cb)`
+- [x] **login/signup 后没 `session.regenerate()`** — `server/auth.js` ✅ 2026-06-05 已修
+  - 登录/注册成功后先 `regenerateSession(req)` 再写 userId
 
 - [ ] **errorHandler 直打 err，可能泄漏 LLM key** — `server/middleware/errorHandler.js:5`
   - Gemini URL 把 `key=` 放 query string（`server/llm/gemini.js:9`），网络错误时 URL 进 message 落日志
@@ -143,8 +142,8 @@
   - 业务上可能不想要
   - 修：改成 `ON DELETE SET NULL` 或转移给另一个 admin
 
-- [ ] **signup 限流可被换 email 绕过** — `server/auth.js`
-  - 邀请码每个 ~59bit 不可枚举，但仍建议加 IP 维度二级限流
+- [x] **signup 限流可被换 email 绕过** — `server/auth.js` ✅ 2026-06-05 已修
+  - 同登录：IP 总量 20/分钟兜底，换 email 绕不开
 
 - [ ] **`routes/library.js:573-705` _dashboardCache 无上限**
   - 多用户无限累积
@@ -255,7 +254,7 @@
 - [x] 任务 SSE 跨用户监听 — **已修**（`tasks.js:238` 建连时已 `WHERE id=? AND user_id=?`）
 - [ ] `/api/img` 无 requireAuth — **仍未修**（`index.js:82`，唯一裸奔的 /api 路由）
 - [ ] `/api/llm/test` 无限流 — **仍未修**
-- [ ] 登录限流按 email — **仍未修**（`auth.js:86`）
+- [x] 登录限流按 email — **已修**（2026-06-05，IP 20/分 + IP+email 5/分 双维度）
 - [ ] metapi base URL / status 枚举 / task_id 字段 — **三条全未修**，源仍 100% 超时失败
 
 ### 🔴 新必修
@@ -321,7 +320,7 @@
 
 ### 优先(有外部依赖/影响功能)
 - [ ] **metapi 真 key 联调** —— base URL/状态枚举/字段名已按文档校正并加原始响应采样,但**从未真实跑通**。拿到 key 跑一次任务,看 `pm2 logs` 的 `[metapi] create/status/results 原始响应样本`,对字段后固化(去掉兜底猜测)
-- [ ] **登录限流按 email 可被 DoS** — `auth.js:86`(必修遗留,改 IP 维度)
+- [x] **登录限流按 email 可被 DoS** — ✅ 2026-06-05 已修(IP 20/分 + IP+email 5/分 双维度,含 signup)
 - [ ] **`/api/llm/test` 无 per-user 限流** — 可刷爆 LLM 配额
 
 ### 架构重构(风险高,建议先搭集成测试)
@@ -342,7 +341,7 @@
 - [ ] i18n 覆盖率:导航/多页面硬编码文案 → 用已支持插值的 `t(key, params)` 逐步替换
 - [ ] heatRebuild 全表重算 → Library 容忍 stale + 防抖批量重算(较大改动)
 - [ ] 前端统一 `apiFetch`(错误/解析)
-- [ ] CSRF / session.regenerate / app.db chmod 600 等剩余 🟡 安全项(见上文各条)
+- [ ] CSRF / app.db chmod 600 等剩余 🟡 安全项(见上文各条;session.regenerate 已于 2026-06-05 修)
 
 ---
 

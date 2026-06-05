@@ -76,18 +76,32 @@ export function requireAdmin(req, res, next) {
 
 const router = Router();
 
-// 防爆破:5 次/分钟,优先按 email(共出口 IP 不互相误伤),fallback IP
-const authLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: { code: 'RATE_LIMITED', message: '尝试过于频繁,1 分钟后再试' } },
-  keyGenerator: (req) => {
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    return email ? `email:${email}` : `ip:${req.ip}`;
-  },
-});
+// 防爆破:双维度。纯按 email 限流会让任何人都能用别人的 email 把对方锁死(DoS),
+// 纯按 IP 又拦不住换 email 的密码喷洒 —— 所以 IP 总量 20/分钟 + 同 IP 对同 email 5/分钟。
+// 受害者从自己的 IP 登录不受攻击者影响。
+const RATE_MSG = { error: { code: 'RATE_LIMITED', message: '尝试过于频繁,1 分钟后再试' } };
+const authLimiter = [
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: RATE_MSG,
+  }),
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: RATE_MSG,
+    keyGenerator: (req) => `${req.ip}|${String(req.body?.email || '').trim().toLowerCase()}`,
+  }),
+];
+
+// session fixation 防护:登录态切换前换 session ID
+function regenerateSession(req) {
+  return new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
+}
 
 router.post('/signup', authLimiter, async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
@@ -121,24 +135,47 @@ router.post('/signup', authLimiter, async (req, res) => {
   const id = `u_${nanoid(10)}`;
   const hash = await bcrypt.hash(password, 10);
   const now = Date.now();
-  const role = isFirstUser ? 'admin' : 'user';
 
-  db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(id, email, hash, name, role, now);
+  // 上面的检查和这里隔着 bcrypt 的 await 窗口,并发注册会撞:email 唯一性、
+  // 邀请码占用、"第一个用户"判定都必须在事务里原子裁决
+  const createUser = db.transaction(() => {
+    const isFirst = db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0;
+    const role = isFirst ? 'admin' : 'user';
+    db.prepare(`INSERT INTO users (id, email, password_hash, name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(id, email, hash, name, role, now);
 
-  if (isFirstUser) {
-    const tables = ['tasks', 'ads', 'ad_tags', 'ad_analyses', 'filter_presets'];
-    for (const t of tables) {
-      db.prepare(`UPDATE ${t} SET user_id=? WHERE user_id IS NULL`).run(id);
+    if (isFirst) {
+      const tables = ['tasks', 'ads', 'ad_tags', 'ad_analyses', 'filter_presets'];
+      for (const t of tables) {
+        db.prepare(`UPDATE ${t} SET user_id=? WHERE user_id IS NULL`).run(id);
+      }
+    } else {
+      const claimed = db.prepare('UPDATE invite_codes SET used_by=?, used_at=? WHERE code=? AND used_by IS NULL')
+        .run(id, now, inviteCode);
+      if (claimed.changes === 0) {
+        const e = new Error('invite claimed concurrently');
+        e.code = 'INVITE_RACE';
+        throw e;
+      }
+      seedBuiltinPresets(id);
     }
-  } else {
-    seedBuiltinPresets(id);
-    // 标记邀请码已用
-    if (invite) {
-      db.prepare('UPDATE invite_codes SET used_by=?, used_at=? WHERE code=?').run(id, now, inviteCode);
+    return role;
+  });
+
+  let role;
+  try {
+    role = createUser();
+  } catch (e) {
+    if (e.code === 'INVITE_RACE') {
+      return res.status(403).json({ error: { code: 'INVITE_USED', message: '邀请码已被使用' } });
     }
+    if (String(e.code || '').startsWith('SQLITE_CONSTRAINT')) {
+      return res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: '邮箱已注册' } });
+    }
+    throw e;
   }
 
+  await regenerateSession(req);
   req.session.userId = id;
   res.json({ id, email, name, role });
 });
@@ -168,6 +205,7 @@ router.post('/login', authLimiter, async (req, res) => {
   if (!u) return res.status(401).json({ error: { code: 'BAD_CREDENTIALS', message: '邮箱或密码错' } });
   const ok = await bcrypt.compare(password, u.password_hash);
   if (!ok) return res.status(401).json({ error: { code: 'BAD_CREDENTIALS', message: '邮箱或密码错' } });
+  await regenerateSession(req);
   req.session.userId = u.id;
   res.json({ id: u.id, email: u.email, name: u.name, role: u.role });
 });
