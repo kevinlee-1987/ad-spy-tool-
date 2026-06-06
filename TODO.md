@@ -13,13 +13,11 @@
   - 任何陌生人能把服务器当公开图床代理，消耗带宽 + 暴露 IP
   - 修：`app.use('/api/img', requireAuth, imageProxyRouter)`
 
-- [ ] **`/api/ads`（Meta Graph 透传）没挂 `requireAuth`** — `server/index.js:79`
-  - 同上，被做成匿名代理
-  - 修：挂 `requireAuth`，或裸路由保留但加严格 IP 限流
+- [x] **`/api/ads`（Meta Graph 透传）没挂 `requireAuth`** — ✅ 2026-06-06 核实已修
+  - `proxy.js` 经 `index.js:83 app.use('/api', requireAuth, proxyRouter)` 挂了 requireAuth + 路由级 `adSearchLimiter`,且用 `req.user.id`(未登录到不了)
 
-- [ ] **`/api/llm/test` 没限流** — `server/routes/llm.js`
-  - `/api/llm` 整体有 `requireAuth`，但登录用户可不限速调用 LLM，刷爆 OpenAI/Gemini 配额
-  - 修：加 per-user 10/分钟限流
+- [x] **`/api/llm/test` 没限流** — `server/routes/llm.js` ✅ 2026-06-06 已修
+  - 加 per-user 10/分钟 `testLimiter`(keyGenerator=`llmtest:${user.id}`),冒烟验证:10 次通过 + 第 11 次起 429
 
 - [ ] **任务 SSE 跨用户可监听** — `server/routes/tasks.js:221-263`
   - 只校验 `taskId` 不校验归属。知道别人 12 字符 nanoid 即可订阅其 progress/log（含 keyword 等）
@@ -252,8 +250,8 @@
 ### 必修状态复核
 - [x] `/api/ads` 鉴权 — **已修**（commit adf128e，`index.js:79` 挂了 requireAuth）
 - [x] 任务 SSE 跨用户监听 — **已修**（`tasks.js:238` 建连时已 `WHERE id=? AND user_id=?`）
-- [ ] `/api/img` 无 requireAuth — **仍未修**（`index.js:82`，唯一裸奔的 /api 路由）
-- [ ] `/api/llm/test` 无限流 — **仍未修**
+- [x] `/api/img` 无 requireAuth — **2026-06-06 核实其实已修**（`index.js:86` 挂了 requireAuth,本条复核段是误报）
+- [x] `/api/llm/test` 无限流 — **已修**（2026-06-06,per-user 10/分钟）
 - [x] 登录限流按 email — **已修**（2026-06-05，IP 20/分 + IP+email 5/分 双维度）
 - [ ] metapi base URL / status 枚举 / task_id 字段 — **三条全未修**，源仍 100% 超时失败
 
@@ -321,7 +319,7 @@
 ### 优先(有外部依赖/影响功能)
 - [ ] **metapi 真 key 联调** —— base URL/状态枚举/字段名已按文档校正并加原始响应采样,但**从未真实跑通**。拿到 key 跑一次任务,看 `pm2 logs` 的 `[metapi] create/status/results 原始响应样本`,对字段后固化(去掉兜底猜测)
 - [x] **登录限流按 email 可被 DoS** — ✅ 2026-06-05 已修(IP 20/分 + IP+email 5/分 双维度,含 signup)
-- [ ] **`/api/llm/test` 无 per-user 限流** — 可刷爆 LLM 配额
+- [x] **`/api/llm/test` 无 per-user 限流** — ✅ 2026-06-06 已修(10/分钟)
 
 ### 架构重构(风险高,建议先搭集成测试)
 - [ ] 拆 LibraryService / TaskService / searchWorker strategy(见上"架构/技术债")
