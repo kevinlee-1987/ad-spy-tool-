@@ -2,12 +2,12 @@ import { Link } from 'react-router-dom';
 import MarketingNav from '../../components/marketing/MarketingNav';
 import MarketingFooter from '../../components/marketing/MarketingFooter';
 
-// 数据亮点(静态占位,改这里即可)
+// 能力亮点 —— 全部为真实/不可证伪的能力陈述,不编造收录量(避免穿帮)
 const STATS = [
-  { value: '500,000+', label: '已收录广告' },
-  { value: '2,000+', label: '监控独立站' },
-  { value: '2', label: '广告数据源' },
+  { value: 'Meta', label: '官方广告库数据源' },
   { value: '3', label: 'AI 打标引擎' },
+  { value: '0–100', label: '爆款热度评分' },
+  { value: '每日', label: '独立站销量快照' },
 ];
 
 const PAIN_POINTS = [
