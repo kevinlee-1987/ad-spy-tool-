@@ -5,13 +5,14 @@ import {
   listInvites, createInvite, deleteInvite,
   listAnnouncements, createAnnouncement, setAnnouncementActive, deleteAnnouncement,
   listErrors, clearOldErrors,
-  type AdminUser, type InviteCode, type Announcement, type ErrorLog,
+  listTrialRequests, markTrialRequestDone, deleteTrialRequest,
+  type AdminUser, type InviteCode, type Announcement, type ErrorLog, type TrialRequest,
 } from '../api/admin';
 import { useAuth } from '../hooks/useAuth';
 
 export default function AdminPage() {
   const { user: currentUser } = useAuth();
-  const [tab, setTab] = useState<'users' | 'invites' | 'announcements' | 'errors'>('users');
+  const [tab, setTab] = useState<'users' | 'invites' | 'trials' | 'announcements' | 'errors'>('users');
 
   return (
     <div>
@@ -23,6 +24,7 @@ export default function AdminPage() {
         {[
           { id: 'users', label: '用户' },
           { id: 'invites', label: '邀请码' },
+          { id: 'trials', label: '试用申请' },
           { id: 'announcements', label: '公告' },
           { id: 'errors', label: '错误日志' },
         ].map((t) => (
@@ -39,6 +41,7 @@ export default function AdminPage() {
       </div>
       {tab === 'users' && <UsersPanel currentUserId={currentUser?.id || ''} />}
       {tab === 'invites' && <InvitesPanel />}
+      {tab === 'trials' && <TrialsPanel />}
       {tab === 'announcements' && <AnnouncementsPanel />}
       {tab === 'errors' && <ErrorsPanel />}
     </div>
@@ -414,6 +417,69 @@ function InvitesPanel() {
         </table>
         {loading && <div className="p-4 text-center text-sm text-slate-500">加载中...</div>}
         {!loading && invites.length === 0 && <div className="p-4 text-center text-sm text-slate-500">还没有邀请码</div>}
+      </div>
+    </div>
+  );
+}
+
+function TrialsPanel() {
+  const [items, setItems] = useState<TrialRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  async function refresh() { setLoading(true); try { setItems(await listTrialRequests()); } finally { setLoading(false); } }
+  useEffect(() => { refresh(); }, []);
+
+  const pending = items.filter((t) => t.status === 'pending').length;
+
+  return (
+    <div>
+      <div className="mb-3 text-xs text-slate-500">
+        共 <span className="tnum font-semibold text-slate-700">{items.length}</span> 条申请,
+        待处理 <span className="tnum font-semibold text-amber-700">{pending}</span> 条 ·
+        处理流程:去「邀请码」页生成 → 复制注册链接发给对方 → 回来标记已处理
+      </div>
+      <div className="bg-white border border-slate-200 rounded overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+            <tr>
+              <th className="text-left px-3 py-2 font-semibold">称呼</th>
+              <th className="text-left px-3 py-2 font-semibold">联系方式</th>
+              <th className="text-left px-3 py-2 font-semibold">用途说明</th>
+              <th className="text-left px-3 py-2 font-semibold">状态</th>
+              <th className="text-left px-3 py-2 font-semibold">提交时间</th>
+              <th className="text-right px-3 py-2 font-semibold">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((t) => (
+              <tr key={t.id} className={`border-t border-slate-100 hover:bg-slate-50 ${t.status === 'done' ? 'opacity-50' : ''}`}>
+                <td className="px-3 py-2 text-slate-800">{t.name}</td>
+                <td className="px-3 py-2 font-mono text-slate-700 select-all">{t.contact}</td>
+                <td className="px-3 py-2 text-slate-600 max-w-[300px] truncate" title={t.note || ''}>{t.note || '-'}</td>
+                <td className="px-3 py-2">
+                  <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded ${t.status === 'done' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                    {t.status === 'done' ? '已处理' : '待处理'}
+                  </span>
+                </td>
+                <td className="px-3 py-2 text-xs text-slate-500 tnum">{new Date(t.created_at).toLocaleString()}</td>
+                <td className="px-3 py-2 text-right">
+                  {t.status === 'pending' && (
+                    <button
+                      onClick={async () => { try { await markTrialRequestDone(t.id); refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); } }}
+                      className="text-xs text-emerald-700 hover:underline mr-2"
+                    >标记已处理</button>
+                  )}
+                  <button
+                    onClick={async () => { if (confirm('删除这条申请?')) { try { await deleteTrialRequest(t.id); refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); } } }}
+                    className="text-xs text-rose-600 hover:underline"
+                  >删除</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {loading && <div className="p-4 text-center text-sm text-slate-500">加载中...</div>}
+        {!loading && items.length === 0 && <div className="p-4 text-center text-sm text-slate-500">还没有试用申请</div>}
       </div>
     </div>
   );

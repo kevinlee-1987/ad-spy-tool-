@@ -10,8 +10,18 @@ import FavoritesPage from './pages/FavoritesPage';
 import SettingsPage from './pages/SettingsPage';
 import LoginPage from './pages/LoginPage';
 import AdminPage from './pages/AdminPage';
+import HomePage from './pages/marketing/HomePage';
+import PricingPage from './pages/marketing/PricingPage';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { SettingsProvider } from './hooks/useSettings';
+
+// `/` 按登录态分流:已登录直接进应用,未登录看营销首页
+function HomeGate() {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (user) return <Navigate to="/library" replace />;
+  return <HomePage />;
+}
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -29,7 +39,6 @@ function ProtectedRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<LibraryPage />} />
         <Route path="/search-quick" element={<SearchPage />} />
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/library" element={<LibraryPage />} />
@@ -39,8 +48,8 @@ function ProtectedRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/admin" element={user.role === 'admin' ? <AdminPage /> : <Navigate to="/" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/admin" element={user.role === 'admin' ? <AdminPage /> : <Navigate to="/library" replace />} />
+        <Route path="*" element={<Navigate to="/library" replace />} />
       </Route>
     </Routes>
   );
@@ -51,6 +60,8 @@ export default function App() {
     <AuthProvider>
       <SettingsProvider>
         <Routes>
+          <Route path="/" element={<HomeGate />} />
+          <Route path="/pricing" element={<PricingPage />} />
           <Route path="/login" element={<LoginPage mode="login" />} />
           <Route path="/signup" element={<LoginPage mode="signup" />} />
           <Route path="/*" element={<ProtectedRoutes />} />

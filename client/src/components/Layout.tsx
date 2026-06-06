@@ -71,7 +71,7 @@ export default function Layout() {
           <div className="text-[10px] uppercase tracking-wider text-slate-500 px-3 mb-2 mt-1">
             {t('nav.section')}
           </div>
-          <NavLink to="/" end className={linkClass}>
+          <NavLink to="/library" className={linkClass}>
             <Icon kind="library" />
             素材库
           </NavLink>

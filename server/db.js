@@ -210,6 +210,15 @@ CREATE TABLE IF NOT EXISTS invite_codes (
   FOREIGN KEY (used_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_invite_unused ON invite_codes(used_by) WHERE used_by IS NULL;
+
+CREATE TABLE IF NOT EXISTS trial_requests (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  contact      TEXT NOT NULL,         -- 微信号/TG/邮箱,自由填
+  note         TEXT,
+  status       TEXT NOT NULL DEFAULT 'pending',  -- pending | done
+  created_at   INTEGER NOT NULL
+);
 `);
 
 // 所有表已就绪 → 跑 ALTER ADD COLUMN 增量迁移(给已有表补字段)

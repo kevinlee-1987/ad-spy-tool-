@@ -70,6 +70,32 @@ export const deleteAnnouncement = (id: string) =>
 export const listErrors = () => api<{ data: ErrorLog[] }>('/api/admin/errors').then((r) => r.data);
 export const clearOldErrors = () => api<{ deleted: number }>('/api/admin/errors', { method: 'DELETE' });
 
+export interface TrialRequest {
+  id: string;
+  name: string;
+  contact: string;
+  note: string | null;
+  status: 'pending' | 'done';
+  created_at: number;
+}
+
+export const listTrialRequests = () => api<{ data: TrialRequest[] }>('/api/admin/trial-requests').then((r) => r.data);
+export const markTrialRequestDone = (id: string) =>
+  api<{ ok: boolean }>(`/api/admin/trial-requests/${id}/done`, { method: 'PUT' });
+export const deleteTrialRequest = (id: string) =>
+  api<{ ok: boolean }>(`/api/admin/trial-requests/${id}`, { method: 'DELETE' });
+
+// 官网公开接口:提交试用申请
+export async function submitTrialRequest(name: string, contact: string, note?: string): Promise<void> {
+  const res = await fetch('/api/trial-request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, contact, note }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error?.message || `提交失败 (${res.status})`);
+}
+
 // 全用户都能用的:拉当前活跃公告
 export async function getActiveAnnouncements(): Promise<Announcement[]> {
   const res = await fetch('/api/settings/announcements/active');

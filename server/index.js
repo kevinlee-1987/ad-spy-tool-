@@ -19,6 +19,7 @@ import './db.js';
 import { startScheduler } from './workers/snapshotter.js';
 import { recoverPendingTasks } from './workers/recoverTasks.js';
 import authRouter, { sessionMiddleware, loadUser, requireAuth, requireAdmin } from './auth.js';
+import trialRequestsRouter from './routes/trialRequests.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -75,6 +76,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+// 官网试用申请,公开但有限流
+app.use('/api/trial-request', trialRequestsRouter);
 
 // 以下路由全部需登录
 app.use('/api', requireAuth, proxyRouter);

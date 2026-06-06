@@ -164,6 +164,23 @@ router.delete('/invites/:code', (req, res) => {
   res.json({ ok: true });
 });
 
+// === Trial requests(官网试用申请)===
+router.get('/trial-requests', (_req, res) => {
+  const rows = db.prepare('SELECT * FROM trial_requests ORDER BY created_at DESC LIMIT 200').all();
+  res.json({ data: rows });
+});
+
+router.put('/trial-requests/:id/done', (req, res) => {
+  const r = db.prepare(`UPDATE trial_requests SET status='done' WHERE id=?`).run(req.params.id);
+  if (r.changes === 0) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
+  res.json({ ok: true });
+});
+
+router.delete('/trial-requests/:id', (req, res) => {
+  db.prepare('DELETE FROM trial_requests WHERE id=?').run(req.params.id);
+  res.json({ ok: true });
+});
+
 // === Announcements(全用户看得到的 banner)===
 router.get('/announcements', (_req, res) => {
   const rows = db.prepare('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 50').all();

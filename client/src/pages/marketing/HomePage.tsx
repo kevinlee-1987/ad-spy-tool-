@@ -1,0 +1,329 @@
+import { Link } from 'react-router-dom';
+import MarketingNav from '../../components/marketing/MarketingNav';
+import MarketingFooter from '../../components/marketing/MarketingFooter';
+
+// 数据亮点(静态占位,改这里即可)
+const STATS = [
+  { value: '500,000+', label: '已收录广告' },
+  { value: '2,000+', label: '监控独立站' },
+  { value: '2', label: '广告数据源' },
+  { value: '3', label: 'AI 打标引擎' },
+];
+
+const PAIN_POINTS = [
+  {
+    title: '手动翻广告库，效率太低',
+    desc: '一个关键词几百条广告，逐条肉眼看，一天下来眼睛花了也记不住哪条值得跟',
+  },
+  {
+    title: '看不出哪个真在爆',
+    desc: '"在投"不等于"在赚钱"。没有量化指标，全凭感觉判断，错过的和踩坑的一样多',
+  },
+  {
+    title: '广告火 ≠ 卖得动',
+    desc: '素材跑得猛，店里却不出单的情况太常见。缺少销量侧验证，选品就是赌博',
+  },
+];
+
+const FEATURES = [
+  {
+    tag: '批量监控',
+    title: '一次提交几十个关键词，自动抓全',
+    points: [
+      '对接 Meta Ad Library，自动分页抓取全部在投广告',
+      '任务队列后台执行，实时进度推送，挂着就行',
+      '支持多数据源切换，关键词建议帮你扩词',
+    ],
+  },
+  {
+    tag: '热度评分',
+    title: '0-100 热度分，一眼分辨爆款 / 常青 / 凉了',
+    points: [
+      '在投天数、素材数量、DPA / CTA 信号综合计算',
+      '内置筛选预设：🔥 热度≥60 爆款、常青 90 天+、近 7 天仍在投',
+      '同主页广告聚合分析，看广告主的整体投放强度',
+    ],
+  },
+  {
+    tag: 'AI 打标',
+    title: 'LLM 自动识别品类、卖点、受众',
+    points: [
+      '支持 OpenAI / Gemini / DeepSeek，用你自己的 key',
+      '广告入库即自动打标，素材库按标签秒筛',
+      '深度分析模式：单条广告拆解投放策略与文案套路',
+    ],
+  },
+  {
+    tag: '销量验证',
+    title: '独立站销量快照，火不火 × 卖不卖交叉验证',
+    points: [
+      '自动识别落地页的 Shopify 店铺，抓取商品与上新',
+      '定时快照追踪销量变化趋势，曲线说话',
+      '广告热度 + 店铺动销双指标，过滤"假爆款"',
+    ],
+  },
+];
+
+const STEPS = [
+  { n: '01', title: '提交关键词', desc: '按品类 / 竞品 / 卖点批量提交' },
+  { n: '02', title: '自动抓取打标', desc: '抓全广告，AI 自动分类' },
+  { n: '03', title: '筛选爆款', desc: '热度分 + 预设筛选直达候选' },
+  { n: '04', title: '销量验证', desc: '独立站快照确认真出单' },
+];
+
+const AUDIENCES = [
+  {
+    title: '跨境独立站卖家',
+    desc: '盯紧同行在投什么、什么在爆，上新跟品快人一步',
+  },
+  {
+    title: '广告投手',
+    desc: '拆解高热度素材的文案、形式、落地页套路，做出更能跑量的创意',
+  },
+  {
+    title: '选品团队',
+    desc: '用热度分和销量快照建立选品流水线，告别拍脑袋开品',
+  },
+];
+
+const FAQS = [
+  {
+    q: '数据从哪里来？',
+    a: '广告数据来自 Meta Ad Library（Facebook 官方公开广告库），销量数据来自独立站公开接口，全部合规公开渠道。',
+  },
+  {
+    q: '需要自己的 API key 吗？',
+    a: '需要。广告抓取和 AI 打标使用你自己的数据源 / LLM key，在设置页一次配置即可，key 加密存储在服务端。',
+  },
+  {
+    q: '支持哪些国家 / 地区的广告？',
+    a: '支持 Meta Ad Library 覆盖的全部地区，可按国家筛选，欧美市场数据最全。',
+  },
+  {
+    q: '数据多久更新？',
+    a: '任务提交即抓取最新数据；独立站销量快照默认每天自动更新一次。',
+  },
+  {
+    q: '怎么开通账号？',
+    a: '目前采用邀请制。点击"申请试用"留下联系方式，或直接通过微信 / Telegram 联系我们，通常 1 个工作日内开通。',
+  },
+];
+
+// CSS 仿造的素材库卡片墙,代替产品截图
+const MOCK_CARDS = [
+  { emoji: '🧴', heat: 87, tag: '美妆个护', active: true },
+  { emoji: '🐕', heat: 76, tag: '宠物用品', active: true },
+  { emoji: '💡', heat: 64, tag: '家居灯饰', active: true },
+  { emoji: '⌚', heat: 52, tag: '配饰', active: false },
+  { emoji: '🧸', heat: 43, tag: '母婴玩具', active: true },
+  { emoji: '👟', heat: 31, tag: '鞋服', active: false },
+];
+
+function heatColor(h: number) {
+  if (h >= 60) return 'bg-rose-500';
+  if (h >= 40) return 'bg-amber-500';
+  return 'bg-slate-400';
+}
+
+function HeroMock() {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-200/60 overflow-hidden">
+      <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-slate-100 bg-slate-50">
+        <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+        <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+        <span className="ml-3 text-[11px] text-slate-400 font-mono">lookads — 素材库</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4">
+        {MOCK_CARDS.map((c) => (
+          <div key={c.tag} className="rounded-lg border border-slate-200 overflow-hidden">
+            <div className="h-16 sm:h-20 bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-3xl">
+              {c.emoji}
+            </div>
+            <div className="p-2 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span
+                  className={`text-[10px] text-white px-1.5 py-0.5 rounded font-semibold ${heatColor(c.heat)}`}
+                >
+                  🔥 {c.heat}
+                </span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded ${
+                    c.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {c.active ? '在投' : '已停'}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-500 bg-slate-50 rounded px-1.5 py-0.5 inline-block">
+                {c.tag}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <div className="min-h-screen bg-white text-slate-900">
+      <MarketingNav />
+
+      {/* 1. Hero */}
+      <section className="relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-b from-brand-50 via-white to-white pointer-events-none" />
+        <div className="relative max-w-6xl mx-auto px-5 pt-16 pb-20 grid lg:grid-cols-2 gap-12 items-center">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-100 text-brand-700 text-xs font-medium rounded-full mb-5">
+              Meta 广告情报 · AI 打标 · 销量验证
+            </div>
+            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-tight mb-5">
+              3 分钟找到
+              <br />
+              正在爆量的 <span className="text-brand-600">Meta 广告</span>
+            </h1>
+            <p className="text-lg text-slate-600 leading-relaxed mb-8">
+              批量抓取 Facebook 广告库 → AI 自动打标分类 → 独立站销量验证。
+              <br />
+              跨境选品，从凭感觉到看数据。
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                to="/signup"
+                className="px-6 py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 shadow-lg shadow-brand-200"
+              >
+                申请试用
+              </Link>
+              <Link
+                to="/pricing"
+                className="px-6 py-3 border border-slate-300 text-slate-700 font-semibold rounded-lg hover:bg-slate-50"
+              >
+                查看定价
+              </Link>
+            </div>
+          </div>
+          <HeroMock />
+        </div>
+      </section>
+
+      {/* 2. 痛点 */}
+      <section className="max-w-6xl mx-auto px-5 py-16">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center mb-3">手动盯广告库的时代该结束了</h2>
+        <p className="text-slate-500 text-center mb-10">每个做跨境的人都踩过这三个坑</p>
+        <div className="grid sm:grid-cols-3 gap-6">
+          {PAIN_POINTS.map((p) => (
+            <div key={p.title} className="border border-slate-200 rounded-xl p-6 bg-slate-50/50">
+              <div className="text-base font-semibold mb-2">{p.title}</div>
+              <p className="text-sm text-slate-600 leading-relaxed">{p.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. 核心功能 */}
+      <section id="features" className="bg-slate-50 border-y border-slate-200">
+        <div className="max-w-6xl mx-auto px-5 py-16 space-y-14">
+          <div className="text-center">
+            <h2 className="text-2xl sm:text-3xl font-bold mb-3">从抓取到验证，一条流水线</h2>
+            <p className="text-slate-500">四个核心能力，覆盖选品调研全流程</p>
+          </div>
+          <div className="grid md:grid-cols-2 gap-6">
+            {FEATURES.map((f) => (
+              <div key={f.tag} className="bg-white border border-slate-200 rounded-xl p-7">
+                <div className="inline-block px-2.5 py-1 bg-brand-50 text-brand-700 text-xs font-semibold rounded mb-4">
+                  {f.tag}
+                </div>
+                <h3 className="text-lg font-bold mb-4">{f.title}</h3>
+                <ul className="space-y-2.5">
+                  {f.points.map((pt) => (
+                    <li key={pt} className="flex gap-2.5 text-sm text-slate-600 leading-relaxed">
+                      <span className="text-brand-500 mt-0.5 flex-shrink-0">✓</span>
+                      {pt}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. 工作流程 */}
+      <section className="max-w-6xl mx-auto px-5 py-16">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center mb-12">四步出结果</h2>
+        <div className="grid sm:grid-cols-4 gap-6">
+          {STEPS.map((s, i) => (
+            <div key={s.n} className="relative">
+              <div className="text-3xl font-bold text-brand-200 font-mono mb-2">{s.n}</div>
+              <div className="font-semibold mb-1">{s.title}</div>
+              <p className="text-sm text-slate-500">{s.desc}</p>
+              {i < STEPS.length - 1 && (
+                <div className="hidden sm:block absolute top-4 -right-3 text-slate-300 text-xl">→</div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. 数据亮点 */}
+      <section className="bg-slate-900 text-white">
+        <div className="max-w-6xl mx-auto px-5 py-14 grid grid-cols-2 sm:grid-cols-4 gap-8 text-center">
+          {STATS.map((s) => (
+            <div key={s.label}>
+              <div className="text-3xl font-bold text-brand-400 font-mono mb-1">{s.value}</div>
+              <div className="text-sm text-slate-400">{s.label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 6. 适合谁 */}
+      <section className="max-w-6xl mx-auto px-5 py-16">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center mb-12">谁在用 Lookads</h2>
+        <div className="grid sm:grid-cols-3 gap-6">
+          {AUDIENCES.map((a) => (
+            <div key={a.title} className="border border-slate-200 rounded-xl p-6 text-center hover:border-brand-300 hover:shadow-md transition">
+              <div className="font-semibold mb-2">{a.title}</div>
+              <p className="text-sm text-slate-600 leading-relaxed">{a.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. FAQ */}
+      <section className="bg-slate-50 border-y border-slate-200">
+        <div className="max-w-3xl mx-auto px-5 py-16">
+          <h2 className="text-2xl sm:text-3xl font-bold text-center mb-10">常见问题</h2>
+          <div className="space-y-3">
+            {FAQS.map((f) => (
+              <details key={f.q} className="group bg-white border border-slate-200 rounded-lg">
+                <summary className="px-5 py-4 cursor-pointer font-medium text-sm flex items-center justify-between list-none">
+                  {f.q}
+                  <span className="text-slate-400 group-open:rotate-45 transition-transform text-lg">+</span>
+                </summary>
+                <p className="px-5 pb-4 text-sm text-slate-600 leading-relaxed">{f.a}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 8. 底部 CTA */}
+      <section className="max-w-6xl mx-auto px-5 py-20 text-center">
+        <h2 className="text-2xl sm:text-3xl font-bold mb-4">下一个爆款，别再靠运气</h2>
+        <p className="text-slate-500 mb-8">申请试用，今天就开始用数据选品</p>
+        <Link
+          to="/signup"
+          className="inline-block px-8 py-3.5 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 shadow-lg shadow-brand-200"
+        >
+          申请试用
+        </Link>
+      </section>
+
+      {/* 9. Footer */}
+      <MarketingFooter />
+    </div>
+  );
+}
