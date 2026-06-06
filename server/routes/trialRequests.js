@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { nanoid } from 'nanoid';
 import db from '../db.js';
+import { notifyTelegram } from '../lib/telegramNotify.js';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.post('/', trialLimiter, (req, res) => {
   const id = `tr_${nanoid(10)}`;
   db.prepare('INSERT INTO trial_requests (id, name, contact, note, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(id, name, contact, note, Date.now());
+  notifyTelegram(`🔔 Lookads 新试用申请\n称呼:${name}\n联系:${contact}${note ? `\n用途:${note}` : ''}`);
   res.json({ ok: true });
 });
 
