@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import SearchPage from './pages/SearchPage';
@@ -14,6 +15,15 @@ import HomePage from './pages/marketing/HomePage';
 import PricingPage from './pages/marketing/PricingPage';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { SettingsProvider } from './hooks/useSettings';
+
+// 路由切换后滚回页顶(React Router 默认保留滚动位置,会导致换页停在半截)
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 // `/` 按登录态分流:已登录直接进应用,未登录看营销首页
 function HomeGate() {
@@ -59,6 +69,7 @@ export default function App() {
   return (
     <AuthProvider>
       <SettingsProvider>
+        <ScrollToTop />
         <Routes>
           <Route path="/" element={<HomeGate />} />
           <Route path="/pricing" element={<PricingPage />} />
