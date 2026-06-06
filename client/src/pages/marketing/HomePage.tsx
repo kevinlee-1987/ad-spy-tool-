@@ -128,7 +128,7 @@ function heatBar(h: number) {
 
 function HeroMock() {
   return (
-    <div className="max-w-3xl mx-auto rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-300/50 overflow-hidden text-left">
+    <div className="rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-300/50 overflow-hidden text-left">
       <div className="flex items-center gap-2 px-6 py-3.5 border-b border-slate-100 bg-slate-50">
         <span className="w-3 h-3 rounded-full bg-rose-400" />
         <span className="w-3 h-3 rounded-full bg-amber-400" />
@@ -192,7 +192,7 @@ export default function HomePage() {
       {/* 1. Hero */}
       <section className="relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-brand-50 via-white to-white pointer-events-none" />
-        <div className="relative max-w-5xl mx-auto px-5 pt-16 pb-20 text-center">
+        <div className="relative max-w-6xl mx-auto px-5 pt-16 pb-20 text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-100 text-brand-700 text-xs font-medium rounded-full mb-5">
             Meta 广告情报 · AI 打标 · 销量验证
           </div>
