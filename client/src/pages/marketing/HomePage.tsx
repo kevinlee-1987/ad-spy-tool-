@@ -109,56 +109,74 @@ const FAQS = [
   },
 ];
 
-// CSS 仿造的素材库卡片墙,代替产品截图
-const MOCK_CARDS = [
-  { emoji: '🧴', heat: 87, tag: '美妆个护', active: true },
-  { emoji: '🐕', heat: 76, tag: '宠物用品', active: true },
-  { emoji: '💡', heat: 64, tag: '家居灯饰', active: true },
-  { emoji: '⌚', heat: 52, tag: '配饰', active: false },
-  { emoji: '🧸', heat: 43, tag: '母婴玩具', active: true },
-  { emoji: '👟', heat: 31, tag: '鞋服', active: false },
+// 爆款热度榜单 —— 仪表盘风格 mock,纯 CSS 无图片依赖
+const HEAT_RANK = [
+  { tag: '美妆个护', heat: 87, active: true },
+  { tag: '宠物用品', heat: 76, active: true },
+  { tag: '家居灯饰', heat: 64, active: true },
+  { tag: '户外运动', heat: 58, active: true },
+  { tag: '配饰', heat: 52, active: false },
+  { tag: '母婴玩具', heat: 43, active: true },
+  { tag: '3C 数码', heat: 31, active: false },
 ];
 
-function heatColor(h: number) {
-  if (h >= 60) return 'bg-rose-500';
-  if (h >= 40) return 'bg-amber-500';
-  return 'bg-slate-400';
+function heatBar(h: number) {
+  if (h >= 70) return 'bg-gradient-to-r from-rose-500 to-orange-400';
+  if (h >= 50) return 'bg-gradient-to-r from-amber-500 to-amber-400';
+  return 'bg-slate-300';
 }
 
 function HeroMock() {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-200/60 overflow-hidden">
-      <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-slate-100 bg-slate-50">
-        <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
-        <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-        <span className="ml-3 text-[11px] text-slate-400 font-mono">lookads — 素材库</span>
+    <div className="max-w-3xl mx-auto rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-300/50 overflow-hidden text-left">
+      <div className="flex items-center gap-2 px-6 py-3.5 border-b border-slate-100 bg-slate-50">
+        <span className="w-3 h-3 rounded-full bg-rose-400" />
+        <span className="w-3 h-3 rounded-full bg-amber-400" />
+        <span className="w-3 h-3 rounded-full bg-emerald-400" />
+        <span className="ml-3 text-sm text-slate-400 font-mono">lookads — 爆款热度榜</span>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4">
-        {MOCK_CARDS.map((c) => (
-          <div key={c.tag} className="rounded-lg border border-slate-200 overflow-hidden">
-            <div className="h-16 sm:h-20 bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-3xl">
-              {c.emoji}
+
+      {/* 指标行 */}
+      <div className="flex gap-12 px-8 py-6 border-b border-slate-100">
+        <div>
+          <div className="text-3xl font-bold tabular-nums text-slate-900">12,840</div>
+          <div className="text-xs text-slate-400 mt-1">在投广告</div>
+        </div>
+        <div>
+          <div className="text-3xl font-bold tabular-nums text-brand-600">+18%</div>
+          <div className="text-xs text-slate-400 mt-1">本周热度</div>
+        </div>
+        <div>
+          <div className="text-3xl font-bold tabular-nums text-slate-900">2,156</div>
+          <div className="text-xs text-slate-400 mt-1">监控独立站</div>
+        </div>
+      </div>
+
+      {/* 榜单 */}
+      <div className="px-4 py-3">
+        {HEAT_RANK.map((r, i) => (
+          <div key={r.tag} className="flex items-center gap-4 px-4 py-3.5">
+            <span
+              className={`w-6 h-6 flex items-center justify-center rounded-md text-xs font-bold tabular-nums flex-shrink-0 ${
+                i < 3 ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              {i + 1}
+            </span>
+            <span className="w-24 text-base font-medium text-slate-700 flex-shrink-0">{r.tag}</span>
+            <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div className={`h-full rounded-full ${heatBar(r.heat)}`} style={{ width: `${r.heat}%` }} />
             </div>
-            <div className="p-2 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span
-                  className={`text-[10px] text-white px-1.5 py-0.5 rounded font-semibold ${heatColor(c.heat)}`}
-                >
-                  🔥 {c.heat}
-                </span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded ${
-                    c.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                  }`}
-                >
-                  {c.active ? '在投' : '已停'}
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-500 bg-slate-50 rounded px-1.5 py-0.5 inline-block">
-                {c.tag}
-              </div>
-            </div>
+            <span className="w-8 text-base font-bold tabular-nums text-slate-800 text-right flex-shrink-0">
+              {r.heat}
+            </span>
+            <span
+              className={`w-10 text-center text-xs px-2 py-0.5 rounded flex-shrink-0 ${
+                r.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'
+              }`}
+            >
+              {r.active ? '在投' : '已停'}
+            </span>
           </div>
         ))}
       </div>
@@ -174,35 +192,33 @@ export default function HomePage() {
       {/* 1. Hero */}
       <section className="relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-brand-50 via-white to-white pointer-events-none" />
-        <div className="relative max-w-6xl mx-auto px-5 pt-16 pb-20 grid lg:grid-cols-2 gap-12 items-center">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-100 text-brand-700 text-xs font-medium rounded-full mb-5">
-              Meta 广告情报 · AI 打标 · 销量验证
-            </div>
-            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-tight mb-5">
-              3 分钟找到
-              <br />
-              正在爆量的 <span className="text-brand-600">Meta 广告</span>
-            </h1>
-            <p className="text-lg text-slate-600 leading-relaxed mb-8">
-              批量抓取 Facebook 广告库 → AI 自动打标分类 → 独立站销量验证。
-              <br />
-              跨境选品，从凭感觉到看数据。
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Link
-                to="/signup"
-                className="px-6 py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 shadow-lg shadow-brand-200"
-              >
-                申请试用
-              </Link>
-              <Link
-                to="/pricing"
-                className="px-6 py-3 border border-slate-300 text-slate-700 font-semibold rounded-lg hover:bg-slate-50"
-              >
-                查看定价
-              </Link>
-            </div>
+        <div className="relative max-w-5xl mx-auto px-5 pt-16 pb-20 text-center">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-100 text-brand-700 text-xs font-medium rounded-full mb-5">
+            Meta 广告情报 · AI 打标 · 销量验证
+          </div>
+          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-tight mb-5">
+            3 分钟找到
+            <br />
+            正在爆量的 <span className="text-brand-600">Meta 广告</span>
+          </h1>
+          <p className="text-lg text-slate-600 leading-relaxed mb-8">
+            批量抓取 Facebook 广告库 → AI 自动打标分类 → 独立站销量验证。
+            <br />
+            跨境选品，从凭感觉到看数据。
+          </p>
+          <div className="flex flex-wrap gap-3 justify-center mb-14">
+            <Link
+              to="/signup"
+              className="px-6 py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 shadow-lg shadow-brand-200"
+            >
+              申请试用
+            </Link>
+            <Link
+              to="/pricing"
+              className="px-6 py-3 border border-slate-300 text-slate-700 font-semibold rounded-lg hover:bg-slate-50"
+            >
+              查看定价
+            </Link>
           </div>
           <HeroMock />
         </div>
