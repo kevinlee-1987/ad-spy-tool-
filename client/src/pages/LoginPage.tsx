@@ -45,7 +45,7 @@ export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <div className="min-h-screen flex bg-white">
       {/* 左侧品牌区(移动端隐藏) */}
-      <div className="hidden lg:flex w-[55%] bg-slate-900 text-white flex-col justify-between p-12 relative overflow-hidden">
+      <div className="hidden lg:flex w-[30%] bg-slate-900 text-white flex-col justify-between p-8 relative overflow-hidden">
         <div className="absolute -top-32 -right-32 w-96 h-96 bg-brand-600/20 rounded-full blur-3xl pointer-events-none" />
         <Link to="/" className="flex items-center gap-2.5 relative">
           <span className="w-9 h-9 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-xl">
@@ -55,7 +55,7 @@ export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
         </Link>
 
         <div className="relative">
-          <h1 className="text-3xl font-bold leading-snug mb-8">
+          <h1 className="text-2xl font-bold leading-snug mb-8">
             找爆款，
             <br />
             从凭感觉到看数据
