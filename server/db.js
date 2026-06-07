@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, chmodSync, existsSync } from 'node:fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_DIR = path.resolve(__dirname, 'data');
@@ -9,6 +9,14 @@ mkdirSync(DB_DIR, { recursive: true });
 const DB_PATH = process.env.DB_PATH || path.join(DB_DIR, 'app.db');
 
 const db = new Database(DB_PATH);
+// 库里有 bcrypt hash + 加密 key,多用户 Linux 机别让其他系统账号可读
+try {
+  for (const f of [DB_PATH, `${DB_PATH}-wal`, `${DB_PATH}-shm`]) {
+    if (existsSync(f)) chmodSync(f, 0o600);
+  }
+} catch (e) {
+  if (process.platform !== 'win32') console.warn(`[db] chmod 600 失败: ${e.message}`);
+}
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 

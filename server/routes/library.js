@@ -75,11 +75,12 @@ router.get('/ads', (req, res) => {
 
   const rows = db
     .prepare(`
-      SELECT a.*,
+      SELECT a.*, COALESCE(tk.source, 'searchapi') AS source,
              t.category, t.creative_type, t.selling_point, t.price_range, t.confidence,
              t.llm_provider, t.llm_model, t.llm_at
       FROM ads a
       LEFT JOIN ad_tags t ON t.ad_id = a.ad_id
+      LEFT JOIN tasks tk ON tk.id = a.task_id
       ${whereSql}
       ORDER BY ${orderBy}
       LIMIT ? OFFSET ?
@@ -243,6 +244,7 @@ router.post('/ads/:id/analyze', async (req, res, next) => {
 router.post('/ads/export-md', (req, res) => {
   const ids = Array.isArray(req.body?.ad_ids) ? req.body.ad_ids.map(String).filter(Boolean) : [];
   if (ids.length === 0) return res.status(400).json({ error: { code: 'NO_IDS', message: '缺少 ad_ids' } });
+  if (ids.length > 500) return res.status(400).json({ error: { code: 'TOO_MANY', message: '一次最多导出 500 条' } });
 
   const ph = ids.map(() => '?').join(',');
   const ads = db.prepare(`
@@ -339,6 +341,9 @@ router.post('/ads/delete-bulk', (req, res) => {
   const ids = Array.isArray(req.body?.ad_ids) ? req.body.ad_ids.map(String).filter(Boolean) : [];
   if (ids.length === 0) {
     return res.status(400).json({ error: { code: 'NO_IDS', message: '缺少 ad_ids' } });
+  }
+  if (ids.length > 500) {
+    return res.status(400).json({ error: { code: 'TOO_MANY', message: '一次最多删除 500 条' } });
   }
   const placeholders = ids.map(() => '?').join(',');
   const txn = db.transaction(() => {
@@ -484,9 +489,10 @@ router.get('/keywords-analytics', (req, res) => {
   res.json({ data: rows });
 });
 
-// Dashboard 缓存(per-user,5 分钟 TTL)
+// Dashboard 缓存(per-user,5 分钟 TTL,上限 100 用户防无限累积)
 const _dashboardCache = new Map();
 const DASHBOARD_TTL_MS = 5 * 60_000;
+const DASHBOARD_CACHE_MAX = 100;
 
 // Dashboard 聚合(全库,scoped to user)
 router.get('/dashboard', (req, res) => {
@@ -617,7 +623,11 @@ router.get('/dashboard', (req, res) => {
     top_pages: topPages,
     top_landings: topLandings,
   };
+  _dashboardCache.delete(req.user.id); // 重插到队尾,Map 迭代序即 LRU 序
   _dashboardCache.set(req.user.id, { ts: Date.now(), data: payload });
+  if (_dashboardCache.size > DASHBOARD_CACHE_MAX) {
+    _dashboardCache.delete(_dashboardCache.keys().next().value);
+  }
   res.json(payload);
 });
 
@@ -665,6 +675,7 @@ function adRowOut(a, landing = null, heat = null) {
     publisher_platforms: safeJSON(a.publisher_platforms, []),
     countries: safeJSON(a.countries, []),
     body_text: a.body_text,
+    source: a.source || 'searchapi', // 只有 listAds 联了 tasks,其他调用方兜底 searchapi
     tag: a.category
       ? {
           category: a.category,

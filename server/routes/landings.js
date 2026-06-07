@@ -2,11 +2,12 @@ import { Router } from 'express';
 import db from '../db.js';
 import { snapshotQueue, bus, LOG_EVT } from '../queue.js';
 import { enqueueFullSnapshot, snapshotDomain } from '../workers/snapshotter.js';
+import { requireAdmin } from '../auth.js';
 
 const router = Router();
 
-// 手动触发全量快照(后台跑,立即返回)
-router.post('/snapshot-all', (req, res) => {
+// 手动触发全量快照(后台跑,立即返回)。IO/网络密集,只给 admin
+router.post('/snapshot-all', requireAdmin, (req, res) => {
   const force = req.body?.force === true;
   const queued = enqueueFullSnapshot({ minIntervalMs: force ? 0 : 20 * 3600_000 });
   res.json({ ok: true, queued });

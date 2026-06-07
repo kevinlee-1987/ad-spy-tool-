@@ -45,7 +45,7 @@ router.post('/', (req, res) => {
   if (auto_tag && !llm) {
     return res.status(400).json({ error: { code: 'MISSING_LLM_KEY', message: '勾选自动打标需要先在 Settings 配任一 LLM Key' } });
   }
-  console.log(`[POST /api/tasks] user=${req.user.email} keywords=${(keywords || []).length} auto_tag=${auto_tag} llm=${llm?.provider || '-'}`);
+  console.log(`[POST /api/tasks] user=${req.user.id} keywords=${(keywords || []).length} auto_tag=${auto_tag} llm=${llm?.provider || '-'}`);
   const kwList = Array.isArray(keywords)
     ? keywords.map((s) => String(s).trim()).filter(Boolean)
     : [];

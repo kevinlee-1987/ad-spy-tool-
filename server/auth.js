@@ -24,7 +24,9 @@ function resolveSecret() {
   }
   const fresh = randomBytes(48).toString('hex');
   writeFileSync(SECRET_FILE, fresh, 'utf8');
-  try { chmodSync(SECRET_FILE, 0o600); } catch {}
+  try { chmodSync(SECRET_FILE, 0o600); } catch (e) {
+    if (process.platform !== 'win32') console.warn(`[auth] chmod 600 失败: ${e.message}`);
+  }
   console.log(`[auth] 自动生成 SESSION_SECRET 写入 ${SECRET_FILE}(也可设 env SESSION_SECRET 覆盖)`);
   return fresh;
 }

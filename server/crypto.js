@@ -34,7 +34,9 @@ export function decrypt(value, secret) {
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
     const dec = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]);
     return dec.toString('utf8');
-  } catch {
-    return value; // 解密失败,返原值(避免破坏 UI)
+  } catch (e) {
+    // 当"未配置"处理让用户重录,返原值的话密文会被当 key 用 / 前端 mask 像泄漏
+    console.warn(`[crypto] 解密失败(SESSION_SECRET 变过?): ${e.message}`);
+    return null;
   }
 }
