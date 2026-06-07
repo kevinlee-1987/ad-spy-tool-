@@ -44,9 +44,9 @@
 
 ### 多租户
 
-- [ ] **全局任务队列 concurrency=1** — `server/queue.js:5`
-  - 用户 A 提交 200 关键词任务后，B 要等几十分钟才动
-  - 修：per-user 队列，或全局并发提到 2-4
+- [x] **全局任务队列 concurrency=1** — `server/queue.js` ✅ 2026-06-07 已修
+  - 改为 per-user 队列（同一用户串行，保护其 API 配额）+ 全局并发上限 3（保护 VPS）
+  - 空闲队列 `idle` 事件自动回收；重启恢复 `recoverTasks.js` 同样走 `enqueueUserTask(t.user_id, ...)`
 
 ---
 

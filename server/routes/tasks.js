@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { nanoid } from 'nanoid';
 import db from '../db.js';
-import { taskQueue, bus, TASK_EVT, LOG_EVT, registerAbort, abortTask, clearAbort, isAborted, trySseConnect, sseDisconnect } from '../queue.js';
+import { enqueueUserTask, bus, TASK_EVT, LOG_EVT, registerAbort, abortTask, clearAbort, isAborted, trySseConnect, sseDisconnect } from '../queue.js';
 import { runSearchTask } from '../workers/searchWorker.js';
 import { tagTaskAds } from '../workers/llmTagger.js';
 import { scrapeTaskLandings, domainOf } from '../workers/shopifyWorker.js';
@@ -76,7 +76,7 @@ router.post('/', (req, res) => {
   );
 
   registerAbort(id);
-  taskQueue.add(async () => {
+  enqueueUserTask(req.user.id, async () => {
     try {
       await runSearchTask(id, apiKey, source);
       if (isAborted(id)) throw new Error('aborted');
@@ -189,7 +189,7 @@ router.post('/:id/retag', (req, res) => {
   const exists = db.prepare('SELECT id FROM tasks WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
   if (!exists) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'task not found' } });
 
-  taskQueue.add(async () => {
+  enqueueUserTask(req.user.id, async () => {
     try {
       await tagTaskAds({ taskId: req.params.id, provider: llm.provider, apiKey: llm.key, onlyMissing: !!only_missing });
       try { rebuildHeatForUser(req.user.id); } catch {}
@@ -208,7 +208,7 @@ router.post('/:id/scrape-landings', (req, res) => {
   const exists = db.prepare('SELECT id FROM tasks WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
   if (!exists) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'task not found' } });
 
-  taskQueue.add(async () => {
+  enqueueUserTask(req.user.id, async () => {
     try {
       await scrapeTaskLandings({ taskId: req.params.id, force: !!force });
       try { rebuildHeatForUser(req.user.id); } catch {}

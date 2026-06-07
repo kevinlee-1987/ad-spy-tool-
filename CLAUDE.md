@@ -21,7 +21,7 @@
 | 后端 | Node.js (ESM) + Express 4 + better-sqlite3 + express-session + p-queue |
 | 前端 | React 18 + TypeScript + Vite 5 + Tailwind 3 + react-router-dom 6 + recharts |
 | 数据库 | SQLite（WAL 模式，单文件 `server/data/app.db`）|
-| 异步任务 | p-queue（**全局 concurrency=1，多租户瓶颈，见 TODO**）|
+| 异步任务 | p-queue（per-user 队列串行 + 全局并发上限 3，`server/queue.js` 的 `enqueueUserTask`）|
 | 进程管理 | PM2（`ecosystem.config.cjs`，fork 模式 instances=1）|
 | 反代 | nginx（VPS 端，`trust proxy: 'loopback'`）|
 | 外部 API | SearchApi.io（Meta 广告）、metapi.io（备选广告源）、OpenAI / Gemini / DeepSeek（打标 LLM）、Shopify 公开 API（独立站销量）|
@@ -81,7 +81,7 @@ ad-spy-tool/
    ↓ POST /api/tasks { keywords, source, ... }
 routes/tasks.js
    ↓ 校验 + 取 user_settings.{source}_key + INSERT tasks 行
-   ↓ taskQueue.add(() => runSearchTask(id, apiKey, source))
+   ↓ enqueueUserTask(userId, () => runSearchTask(id, apiKey, source))   # per-user 串行 + 全局并发 3
 workers/searchWorker.js
    ↓ source='searchapi' → runKeywordSearchApi（同步分页）
    ↓ source='metapi'    → runKeywordMetapi（异步 task + 轮询）
@@ -104,11 +104,11 @@ workers/searchWorker.js
 
 所有审查发现的 bug 和改进点已写入仓库根目录的 **[TODO.md](./TODO.md)**，按 🔴 必修 / 🟡 应修 / 🟢 可修 分级。
 
-**当前最关键的几条**（必修，2026-06-05 复核）：
+**当前最关键的几条**（必修，2026-06-07 复核）：
 
-1. `/api/llm/test` 登录后无限流，可刷爆 LLM 配额
-2. metapi.io 接入已按文档校正字段，但**从未拿真 key 联调过**，需跑通一次后固化
-3. 全局任务队列 `concurrency=1`，多用户互相阻塞
+1. metapi.io 接入已按文档校正字段，但**从未拿真 key 联调过**，需跑通一次后固化
+
+已修不要再报（新增）：`/api/llm/test` 限流（per-user 10/分）、任务队列改 per-user + 全局并发 3。
 
 已修不要再报：`/api/ads`/`/api/img` 鉴权、任务 SSE 跨用户、登录/注册限流（IP 20/分 + IP+email 5/分 双维度）、session fixation、邀请码并发复用。
 

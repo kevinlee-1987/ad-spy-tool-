@@ -1,8 +1,27 @@
 import PQueue from 'p-queue';
 import { EventEmitter } from 'node:events';
 
-// 全局单例:用户搜索任务串行跑(SearchApi.io 用配额,并发跑没好处)
-export const taskQueue = new PQueue({ concurrency: 1 });
+// 任务调度:per-user 队列(同一用户串行,保护其 API key 配额)+ 全局并发上限(保护 VPS)。
+// 之前是全局 concurrency=1,A 用户的 200 关键词任务会把 B 用户堵死几十分钟。
+const globalSlots = new PQueue({ concurrency: 3 });
+const _userQueues = new Map();
+
+export function enqueueUserTask(userId, fn) {
+  let q = _userQueues.get(userId);
+  if (!q) {
+    q = new PQueue({ concurrency: 1 });
+    q.on('idle', () => {
+      if (_userQueues.get(userId) === q) _userQueues.delete(userId);
+    });
+    _userQueues.set(userId, q);
+  }
+  return q.add(() => globalSlots.add(fn));
+}
+
+// 仅测试用:观测空闲队列是否被回收
+export function userQueueCount() {
+  return _userQueues.size;
+}
 
 // 落地页全量快照专用队列:与用户任务隔离,否则定时全量快照(可跑数小时)会饿死所有人的搜索
 export const snapshotQueue = new PQueue({ concurrency: 1 });

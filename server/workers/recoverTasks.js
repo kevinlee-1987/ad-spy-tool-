@@ -1,5 +1,5 @@
 import db from '../db.js';
-import { taskQueue, bus, TASK_EVT, registerAbort, clearAbort, isAborted } from '../queue.js';
+import { enqueueUserTask, bus, TASK_EVT, registerAbort, clearAbort, isAborted } from '../queue.js';
 import { runSearchTask } from './searchWorker.js';
 import { getUserKey } from '../routes/settings.js';
 import { rebuildHeatForUser } from '../heatRebuild.js';
@@ -23,7 +23,7 @@ export function recoverPendingTasks() {
     }
 
     registerAbort(t.id);
-    taskQueue.add(async () => {
+    enqueueUserTask(t.user_id, async () => {
       try {
         await runSearchTask(t.id, apiKey, t.source);
         if (isAborted(t.id)) throw new Error('aborted');
