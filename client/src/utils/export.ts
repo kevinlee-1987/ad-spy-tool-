@@ -58,7 +58,7 @@ function rowFromAd(ad: Ad): string[] {
 
 export function exportAdsToCsv(ads: Ad[], filename = 'ad-spy-export.csv') {
   const rows = [HEADERS, ...ads.map(rowFromAd)];
-  const csv = rows.map((r) => r.map(escapeCsv).join(',')).join('\n');
+  const csv = rows.map((r) => r.map(escapeCsv).join(',')).join('\r\n'); // Windows Excel 习惯 CRLF
   // UTF-8 BOM so Excel opens CJK characters correctly
   const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

@@ -74,8 +74,11 @@ export function streamSnapshot(handlers: {
   es.addEventListener('log', (e) => handlers.onLog?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('queue', (e) => handlers.onQueue?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('error', () => {
-    es.close();
-    handlers.onClose?.();
+    // CLOSED 才是真断;CONNECTING 是瞬断自动重连,别关
+    if (es.readyState === EventSource.CLOSED) {
+      es.close();
+      handlers.onClose?.();
+    }
   });
   return () => es.close();
 }

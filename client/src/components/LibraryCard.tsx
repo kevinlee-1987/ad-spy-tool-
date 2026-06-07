@@ -34,7 +34,7 @@ export function libraryAdToAd(ad: LibraryAd): Ad {
     link_url: ad.link_url || undefined,
     total_active_seconds: ad.total_active_seconds || undefined,
     is_active: ad.is_active,
-    source: 'searchapi',
+    source: ad.source || 'searchapi',
   };
 }
 

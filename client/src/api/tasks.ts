@@ -137,9 +137,14 @@ export function streamTask(
   es.addEventListener('snapshot', (e) => handlers.onSnapshot?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('progress', (e) => handlers.onProgress?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('log', (e) => handlers.onLog?.(JSON.parse((e as MessageEvent).data)));
-  es.addEventListener('error', () => {
-    es.close();
-    handlers.onClose?.();
+  es.addEventListener('error', (e) => {
+    // 服务端主动发的 `event: error`(如 task not found)带 data,是终态;
+    // 浏览器网络错误不带 data:CLOSED 才是真断,CONNECTING 是瞬断自动重连,别关
+    const isServerError = !!(e as MessageEvent).data;
+    if (isServerError || es.readyState === EventSource.CLOSED) {
+      es.close();
+      handlers.onClose?.();
+    }
   });
   return () => es.close();
 }

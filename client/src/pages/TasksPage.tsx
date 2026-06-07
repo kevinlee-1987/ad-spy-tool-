@@ -67,10 +67,6 @@ export default function TasksPage() {
 
   useEffect(() => {
     refresh();
-    // 第一次进 Tasks 页时请求一次通知权限(默默,不打扰)
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
   }, []);
 
   // 自动给"running/pending"任务挂 SSE,完成后自动断开
@@ -78,6 +74,14 @@ export default function TasksPage() {
     for (const task of tasks) {
       if ((task.status === 'running' || task.status === 'pending') && !streamRef.current[task.id]) {
         const close = streamTask(task.id, {
+          // SSE 瞬断重连后,任务可能已在断线期间结束:snapshot 给终态就收尾
+          onSnapshot: (t) => {
+            if (t.status === 'done' || t.status === 'failed') {
+              setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, ...t } : x)));
+              streamRef.current[t.id]?.();
+              delete streamRef.current[t.id];
+            }
+          },
           onProgress: (p) => {
             setTasks((prev) =>
               prev.map((t) =>
@@ -101,7 +105,7 @@ export default function TasksPage() {
                   const t = tasks.find((x) => x.id === p.id);
                   new Notification(`任务 ${p.status === 'done' ? '完成' : '失败'}`, {
                     body: `${t?.name || p.id} · 抓取 ${p.ads_count} 条`,
-                    icon: '/favicon.ico',
+                    icon: '/favicon.svg',
                   });
                 }
               } catch {}
@@ -144,6 +148,10 @@ export default function TasksPage() {
     if (kwList.length === 0) {
       setError('请输入至少一个关键词');
       return;
+    }
+    // 第一次真正提交任务时才请求通知权限(进页就弹会被 Chrome 警告)
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
     }
     setSubmitting(true);
     try {

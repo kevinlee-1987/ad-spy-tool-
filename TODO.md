@@ -61,31 +61,23 @@
 - [x] **login/signup 后没 `session.regenerate()`** — `server/auth.js` ✅ 2026-06-05 已修
   - 登录/注册成功后先 `regenerateSession(req)` 再写 userId
 
-- [ ] **errorHandler 直打 err，可能泄漏 LLM key** — `server/middleware/errorHandler.js:5`
-  - Gemini URL 把 `key=` 放 query string（`server/llm/gemini.js:9`），网络错误时 URL 进 message 落日志
-  - 修：errorHandler 做 redact，把 `key=xxx` 脱敏
+- [x] **errorHandler 直打 err，可能泄漏 LLM key** ✅ 2026-06-04 已修（见下方审计补充：redact + gemini key 走 header）
 
-- [ ] **`crypto.js:38` 解密失败返原值**
-  - 前端 mask 拿到密文 `enc:v1:xxx` 切片显示，UX 像泄漏
-  - 修：解密失败返 null + 服务端日志
+- [x] **`crypto.js:38` 解密失败返原值** ✅ 2026-06-07 已修
+  - 解密失败返 null（当"未配置"处理）+ console.warn；maskKey/getUserKey 对 null 都已兼容
 
-- [ ] **`data/app.db` 默认 0644** — `server/db.js:11`
-  - Linux 多租户机其他用户可读 bcrypt hash + 加密密文
-  - 修：建库后 `fs.chmodSync(DB_PATH, 0o600)`
+- [x] **`data/app.db` 默认 0644** — `server/db.js` ✅ 2026-06-07 已修
+  - 建库后对 app.db/-wal/-shm chmod 600，Linux 失败会 warn
 
-- [ ] **`/api/landings/snapshot-all` 任意登录用户可触发** — `server/routes/landings.js:9-17`
-  - 全量快照 IO/网络密集
-  - 修：挂 `requireAdmin`
+- [x] **`/api/landings/snapshot-all` 任意登录用户可触发** ✅ 2026-06-07 已修
+  - 路由挂 `requireAdmin`；SettingsPage 快照按钮/日志面板/SSE 同步只给 admin
 
 ### 前端 UX
 
-- [ ] **移动端侧边栏整体绑 close** — `client/src/components/Layout.tsx:57-62`
-  - 点语言切换、admin 子项、退出登录都会顺带关抽屉；选完语言抽屉立刻消失
-  - 修：onClick 只挂在背景遮罩或 NavLink 上
+- [x] **移动端侧边栏整体绑 close** — `client/src/components/Layout.tsx` ✅ 2026-06-07 已修
+  - onClick 改为只在点击 `<a>`（NavLink）时收抽屉；语言切换/退出按钮不再误关
 
-- [ ] **Settings 副标题文案过期** — `client/src/pages/SettingsPage.tsx:48` + `client/src/i18n/zh.json:136` + `en.json:136`
-  - 仍写"仅保存在浏览器 localStorage"，但已改服务器存储
-  - 修：改成"所有 API Key 加密存储于服务器，跨设备同步"
+- [x] **Settings 副标题文案过期** ✅ 核实已修（现为"所有 API Key 存于服务器…多设备同步"）
 
 - [ ] **TasksPage SSE effect 依赖整个 tasks 数组** — `client/src/pages/TasksPage.tsx:77-128`
   - 每次 progress 更新 → setTasks → tasks 引用变 → effect 重跑
@@ -96,17 +88,15 @@
   - 输一个字符发一次请求
   - 修：300ms debounce
 
-- [ ] **导出 CSV 的 source 永远写死 searchapi** — `client/src/components/LibraryCard.tsx:37`
-  - metapi 抓回的广告导出后也标 searchapi
-  - 修：从 `ad.source` 取值
+- [x] **导出 CSV 的 source 永远写死 searchapi** ✅ 2026-06-07 已修
+  - listAds 联 tasks 表带回 `source`（COALESCE 'searchapi'），LibraryCard 改 `ad.source` 取值
 
 - [ ] **admin 改密码用 prompt + alert 明文回显** — `client/src/pages/AdminPage.tsx:188-190`
   - 密码会被截屏/录屏抓到
   - 修：生成随机密码 + 一次性 modal 显示 + 复制按钮
 
-- [ ] **SettingsPage 未登录也开 SSE** — `client/src/pages/SettingsPage.tsx:22-28`
-  - useEffect 没看 user，挂载就连接
-  - 修：依赖 `useAuth().user`，未登录不连
+- [x] **SettingsPage 未登录也开 SSE** ✅ 2026-06-07 已修
+  - 快照 SSE 改为仅 admin 连接（与 snapshot-all 收敛 admin 一致）
 
 - [ ] **alert/confirm/prompt 滥用（31 处）** — 全局
   - TasksPage(6) LibraryPage(4) KeywordsPage(4) AdminPage(7) SettingsPage(5) SearchPage(2) LibraryCard LandingTrendsModal AdvertiserPage
@@ -132,9 +122,8 @@
 
 ### 安全
 
-- [ ] **trust proxy 是 `'loopback'`** — `server/index.js:30`
-  - docker 桥接部署下 `req.ip` 是 nginx 内网 IP，限流按全局
-  - 修：根据部署改 `1` 或具体 CIDR
+- [~] **trust proxy 是 `'loopback'`** — `server/index.js` ✅ 2026-06-07 评估后保持现状
+  - 当前部署是 nginx 与 Node 同机（VPS loopback 反代），`'loopback'` 正确；改 docker 桥接时才需要调整
 
 - [ ] **删 admin 顺带删其所有未使用邀请码** — `server/routes/admin.js` + `invite_codes.created_by` FK CASCADE
   - 业务上可能不想要
@@ -143,9 +132,7 @@
 - [x] **signup 限流可被换 email 绕过** — `server/auth.js` ✅ 2026-06-05 已修
   - 同登录：IP 总量 20/分钟兜底，换 email 绕不开
 
-- [ ] **`routes/library.js:573-705` _dashboardCache 无上限**
-  - 多用户无限累积
-  - 修：LRU 加上限（如 100 用户）
+- [x] **`routes/library.js` _dashboardCache 无上限** ✅ 2026-06-07 已修（LRU 上限 100 用户）
 
 - [ ] **`routes/library.js:108-245` listAds post-filter `fetchLimit=2000`**
   - 用户广告库 >2000 且开 platform/heat 过滤，后面的拿不到
@@ -155,8 +142,8 @@
   - 量大很慢，且 `foo.com` 假命中 `notfoo.com/xxx`
   - 修：写入 ads 时冗余 `domain` 列 + 索引
 
-- [ ] **`routes/library.js:65-82` 数组直接进 SQL IN，未 cap 长度**
-  - 修：cap 100
+- [x] **`routes/library.js` 数组直接进 SQL IN，未 cap 长度** ✅ 2026-06-07 已修
+  - export-md / delete-bulk 的 ad_ids cap 500（页大小上限 200,500 足够且远低于 SQLite 变量上限），超出返 400
 
 - [ ] **`db.js:228-230` startup 标 running/pending 为 failed**
   - 当前 `instances:1` OK；改 cluster 会互相误杀
@@ -172,12 +159,9 @@
   - `auth.js:131` 的回填仅在"第一个用户注册"时执行；如果库已有 user 又有 NULL 数据，永远孤儿
   - 修：admin 后台加"回填孤儿数据到我"按钮
 
-- [ ] **`routes/tasks.js:44` 日志打 user email**
-  - PII 落盘到 `logs/out.log`
-  - 修：脱敏或去掉
+- [x] **`routes/tasks.js` 日志打 user email** ✅ 2026-06-07 已修（改打 user id）
 
-- [ ] **`auth.js:18` chmod 失败被吞**
-  - 修：Linux 上失败要 console.warn
+- [x] **`auth.js` chmod 失败被吞** ✅ 2026-06-07 已修（Linux 上失败 console.warn）
 
 ### 前端
 
@@ -191,27 +175,22 @@
   - DataSourcePicker 不渲染但 `getSource()` 仍可能返 meta（历史 localStorage 残留）
   - 修：`getSource()` 把 meta 归一到 searchapi，或从 SOURCES 删 meta
 
-- [ ] **EventSource 收到 error 就 close** — `client/src/api/tasks.ts:140-143`
-  - 网络瞬断主动 close 后无法恢复
-  - 修：只对 readyState===CLOSED 才视为终止
+- [x] **EventSource 收到 error 就 close** — `api/tasks.ts` + `api/landings.ts` ✅ 2026-06-07 已修
+  - 只在 readyState===CLOSED 或服务端主动 `event: error`（带 data）时终止；瞬断走浏览器自动重连
+  - TasksPage 补 onSnapshot：重连后任务已终态则更新 UI 并收尾,避免空转连接
 
-- [ ] **`utils/export.ts:63` 行末 `\n`**
-  - Excel Windows 习惯 `\r\n`
-  - 修：换 CRLF
+- [x] **`utils/export.ts` 行末 `\n`** ✅ 2026-06-07 已修（CRLF）
 
 - [ ] **FavoritesPage favIds 派生 → 重复 fetch** — `client/src/pages/FavoritesPage.tsx:35-62`
   - useFavorites 每次引用变，favIds 也变
   - 修：序列化 key 或 hash 比较
 
-- [ ] **`Notification.requestPermission` 进页就请求** — `client/src/pages/TasksPage.tsx:71-73`
-  - Chrome 警告
-  - 修：挪到第一次"提交任务"后
+- [x] **`Notification.requestPermission` 进页就请求** ✅ 2026-06-07 已修（挪到首次提交任务时）
 
 - [ ] **AdminPage refresh catch 全吞** — `client/src/pages/AdminPage.tsx:55,106,162`
   - 公告/错误列表抓取失败无 UI 提示
 
-- [ ] **`Layout.tsx:23` JSON.parse 无 try/catch**
-  - localStorage 值损坏直接 Layout 崩
+- [x] **`Layout.tsx` JSON.parse 无 try/catch** ✅ 2026-06-07 已修
 
 - [ ] **`SettingsPage.tsx:155-156` snapshotAll confirm 缺时长估算**
 
@@ -326,20 +305,18 @@
 - [ ] 拆前先让 `db` 支持内存库,写 listAds/dashboard 集成测试做安全网
 
 ### 🟢 细节项(独立、低风险,可随时挑做)
-- [ ] CSV 导出行末改 CRLF — `utils/export.ts`
-- [ ] `trust proxy` 按部署改具体网段 — `index.js:30`
+> 2026-06-07 清了一轮:CRLF、trust proxy(评估关闭)、_dashboardCache LRU、SQL IN cap、
+> tasks.js email 脱敏、EventSource 重连、Notification 时机、app.db/secret chmod 600、
+> crypto 解密失败返 null、snapshot-all requireAdmin、CSV source、移动端抽屉、Layout JSON.parse。
 - [ ] facets.platforms 全表扫 + 假命中 → 写入时冗余 domain 列+索引 — `library.js`
-- [ ] `_dashboardCache` 无上限 → 加 LRU — `library.js`
 - [ ] listAds post-filter `fetchLimit=2000` 截断 → 热度列下推 SQL
-- [ ] SQL `IN` 数组未 cap 长度 → cap 100
-- [ ] `tasks.js` 日志打用户 email(PII)→ 脱敏
 - [ ] 老库 `user_id=NULL` 孤儿数据 → admin 加"回填到我"按钮
-- [ ] EventSource 收到 error 即 close → 只在真 CLOSED 才停 — `api/tasks.ts`
-- [ ] `Notification.requestPermission` 进页就请求 → 挪到首次提交任务后
 - [ ] i18n 覆盖率:导航/多页面硬编码文案 → 用已支持插值的 `t(key, params)` 逐步替换
 - [ ] heatRebuild 全表重算 → Library 容忍 stale + 防抖批量重算(较大改动)
 - [ ] 前端统一 `apiFetch`(错误/解析)
-- [ ] app.db chmod 600 等剩余 🟡 安全项(见上文各条)
+- [ ] admin 改密码 prompt+alert 明文回显 → 随机密码+一次性 modal — `AdminPage`
+- [ ] alert/confirm/prompt 滥用(31 处) → 全局 toast/dialog
+- [ ] TasksPage SSE effect 依赖整个 tasks 数组 → 拆 per-task 订阅
   - 2026-06-05 已处理:session.regenerate、CSRF(评估后关闭,lax+Origin 双层已覆盖)、change-password 限流、改密码/admin 重置/删用户踢 session
 
 ---

@@ -20,7 +20,9 @@ export default function Layout() {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('ad_spy.dismissed_ann') || '[]')));
+  const [dismissed, setDismissed] = useState<Set<string>>(() => {
+    try { return new Set<string>(JSON.parse(localStorage.getItem('ad_spy.dismissed_ann') || '[]')); } catch { return new Set<string>(); }
+  });
 
   useEffect(() => {
     if (!user) return;
@@ -55,7 +57,8 @@ export default function Layout() {
         <div className="md:hidden fixed inset-0 bg-black/50 z-40" onClick={() => setSidebarOpen(false)} />
       )}
       <aside
-        onClick={() => setSidebarOpen(false)}
+        // 只在点导航链接时收抽屉:点语言切换/退出按钮等不该把抽屉关掉
+        onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setSidebarOpen(false); }}
         className={`w-60 bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 fixed md:sticky md:top-0 md:h-screen inset-y-0 left-0 z-50 overflow-y-auto transition-transform ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}

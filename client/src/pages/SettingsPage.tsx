@@ -19,13 +19,17 @@ export default function SettingsPage() {
   const [snapLogs, setSnapLogs] = useState<SnapshotLog[]>([]);
   const [snapQueue, setSnapQueue] = useState<{ size: number; pending: number }>({ size: 0, pending: 0 });
 
+  const isAdmin = user?.role === 'admin';
+
+  // 全量快照是 admin 功能(后端 snapshot-all 已 requireAdmin),普通用户不连快照 SSE
   useEffect(() => {
+    if (!isAdmin) return;
     const close = streamSnapshot({
       onLog: (l) => setSnapLogs((prev) => [...prev.slice(-200), l]),
       onQueue: setSnapQueue,
     });
     return close;
-  }, []);
+  }, [isAdmin]);
 
   function flash(label: string) {
     setSavedFlag(label);
@@ -161,26 +165,28 @@ export default function SettingsPage() {
               清理发散品类打标
             </button>
 
-            <button
-              onClick={async () => {
-                if (!confirm('立刻对所有 Shopify domain 跑一次快照?\n后台串行,每 30s 一个 domain。')) return;
-                try {
-                  await snapshotAll(true);
-                  alert('已加入后台队列。进度看下方日志。');
-                } catch (e) {
-                  alert(e instanceof Error ? e.message : String(e));
-                }
-              }}
-              className="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-700 rounded text-sm hover:bg-emerald-50"
-            >
-              立刻快照全部 Shopify 站
-            </button>
+            {isAdmin && (
+              <button
+                onClick={async () => {
+                  if (!confirm('立刻对所有 Shopify domain 跑一次快照?\n后台串行,每 30s 一个 domain。')) return;
+                  try {
+                    await snapshotAll(true);
+                    alert('已加入后台队列。进度看下方日志。');
+                  } catch (e) {
+                    alert(e instanceof Error ? e.message : String(e));
+                  }
+                }}
+                className="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-700 rounded text-sm hover:bg-emerald-50"
+              >
+                立刻快照全部 Shopify 站
+              </button>
+            )}
           </div>
           <p className="text-[10px] text-slate-400 mt-2">
             系统默认每 24 小时自动快照一次。
           </p>
 
-          {(snapLogs.length > 0 || snapQueue.size + snapQueue.pending > 0) && (
+          {isAdmin && (snapLogs.length > 0 || snapQueue.size + snapQueue.pending > 0) && (
             <div className="mt-3 border-t border-slate-200 pt-3">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-semibold text-slate-700">快照进度</span>

@@ -21,6 +21,7 @@ export interface LibraryAd {
   publisher_platforms: string[];
   countries: string[];
   body_text: string | null;
+  source?: 'searchapi' | 'metapi' | 'meta';
   tag: {
     category: string;
     creative_type: string;
