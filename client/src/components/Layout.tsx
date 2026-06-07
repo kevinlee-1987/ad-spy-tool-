@@ -56,7 +56,7 @@ export default function Layout() {
       )}
       <aside
         onClick={() => setSidebarOpen(false)}
-        className={`w-60 bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 fixed md:relative inset-y-0 left-0 z-50 transition-transform ${
+        className={`w-60 bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 fixed md:sticky md:top-0 md:h-screen inset-y-0 left-0 z-50 overflow-y-auto transition-transform ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
