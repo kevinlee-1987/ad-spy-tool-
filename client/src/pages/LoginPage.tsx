@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
+import { Check, SealCheck } from '@phosphor-icons/react';
 import { useAuth } from '../hooks/useAuth';
 import { submitTrialRequest } from '../api/admin';
 import ContactCard from '../components/marketing/ContactCard';
@@ -45,8 +46,9 @@ export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <div className="min-h-screen flex bg-white">
       {/* 左侧品牌区(移动端隐藏) */}
-      <div className="hidden lg:flex w-[30%] bg-slate-900 text-white flex-col justify-between p-8 relative overflow-hidden">
-        <div className="absolute -top-32 -right-32 w-96 h-96 bg-brand-600/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="hidden lg:flex w-[34%] bg-slate-950 text-white flex-col justify-between p-9 relative overflow-hidden">
+        <div className="absolute -top-32 -right-32 w-96 h-96 bg-brand-600/25 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-40 -left-20 w-80 h-80 bg-brand-500/10 rounded-full blur-3xl pointer-events-none" />
         <Link to="/" className="flex items-center gap-2.5 relative">
           <span className="w-9 h-9 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-xl">
             L
@@ -63,8 +65,8 @@ export default function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
           <div className="space-y-5">
             {SELLING_POINTS.map((p) => (
               <div key={p.title} className="flex gap-3.5">
-                <span className="w-6 h-6 rounded-full bg-brand-600/30 text-brand-400 flex items-center justify-center text-sm flex-shrink-0 mt-0.5">
-                  ✓
+                <span className="w-6 h-6 rounded-full bg-brand-600/25 text-brand-300 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Check size={14} weight="bold" />
                 </span>
                 <div>
                   <div className="font-semibold text-sm">{p.title}</div>
@@ -210,8 +212,9 @@ function TrialRequestForm({ onClose }: { onClose: () => void }) {
   if (done) {
     return (
       <div className="space-y-4">
-        <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800">
-          ✓ 已收到申请，通常 1 个工作日内通过你留的联系方式回复。也可以直接联系我们：
+        <div className="flex items-start gap-2 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800">
+          <SealCheck size={18} weight="fill" className="mt-0.5 flex-shrink-0 text-emerald-500" />
+          <span>已收到申请，通常 1 个工作日内通过你留的联系方式回复。也可以直接联系我们：</span>
         </div>
         <ContactCard compact />
       </div>
