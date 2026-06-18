@@ -1,0 +1,8 @@
+# 防止明文密钥/私钥被提交。装好后每次 git commit 自动扫描暂存区,命中即拦截提交。
+# 安装(每个 clone 跑一次): python -m pre_commit install
+# 手动全量扫描历史快照:   python -m pre_commit run gitleaks --all-files
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
